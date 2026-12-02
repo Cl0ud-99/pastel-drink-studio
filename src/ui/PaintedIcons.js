@@ -888,6 +888,77 @@ export function renderToolIconCanvas(canvas, toolId) {
     return;
   }
 
+  if (toolId === 'cup_tulip') {
+    paintGouacheDab(ctx, cx, cy + 2, 26, 28, -0.04, '#f3d4d8', rand, { noShadow: true, hiAlpha: 0.42 });
+    ctx.save();
+    // Slender fluted tulip bowl + footed crystal base
+    ctx.beginPath();
+    ctx.moveTo(35, 24);
+    ctx.quadraticCurveTo(30, 48, 33, 62);
+    ctx.quadraticCurveTo(38, 76, 48, 82);
+    ctx.quadraticCurveTo(36, 86, 37, 91);
+    ctx.lineTo(75, 91);
+    ctx.quadraticCurveTo(76, 86, 64, 82);
+    ctx.quadraticCurveTo(74, 76, 79, 62);
+    ctx.quadraticCurveTo(82, 48, 77, 24);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(249, 224, 242, 0.72)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Vertical crystal flutes & slender top ellipse
+    paintBrushStroke(ctx, 44, 34, 46, 72, 1.8, 'rgba(255, 253, 249, 0.85)', rand, 0.5);
+    paintBrushStroke(ctx, 56, 32, 56, 74, 1.5, 'rgba(130, 112, 146, 0.38)', rand, 0.5);
+    paintBrushStroke(ctx, 68, 34, 66, 72, 1.7, 'rgba(130, 112, 146, 0.34)', rand, 0.5);
+
+    ctx.beginPath();
+    ctx.ellipse(cx, 24, 21, 5.8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 249, 252, 0.78)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+    applyColdPressGrain(ctx, size, size, rand, { grainAmp: 15, fleckCount: 2 });
+    return;
+  }
+
+  if (toolId === 'cup_jar') {
+    paintGouacheDab(ctx, cx, cy + 4, 29, 26, 0.04, '#dbe7cc', rand, { noShadow: true, hiAlpha: 0.42 });
+    ctx.save();
+    // Chubby rounded cafe pudding jar with cinched neck
+    ctx.beginPath();
+    ctx.moveTo(39, 31);
+    ctx.quadraticCurveTo(37, 42, 31, 52);
+    ctx.quadraticCurveTo(25, 68, 34, 81);
+    ctx.quadraticCurveTo(56, 89, 78, 81);
+    ctx.quadraticCurveTo(87, 68, 81, 52);
+    ctx.quadraticCurveTo(75, 42, 73, 31);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(237, 245, 224, 0.74)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.6;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Thick rounded milk-jar collar ellipse
+    ctx.beginPath();
+    ctx.ellipse(cx, 31, 19, 6.2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(252, 253, 246, 0.85)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.4;
+    ctx.stroke();
+    ctx.restore();
+    paintBrushStroke(ctx, 35, 56, 39, 75, 3.4, 'rgba(255, 254, 249, 0.88)', rand, 0.6);
+    applyColdPressGrain(ctx, size, size, rand, { grainAmp: 15, fleckCount: 2 });
+    return;
+  }
+
   if (toolId === 'stir') {
     // Soft aqua swirl pool & tilted glass rod with rose finial bead
     paintGouacheDab(ctx, cx, cy + 12, 31, 20, -0.05, '#c9efe7', rand, { noShadow: true, hiAlpha: 0.42 });

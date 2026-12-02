@@ -39,11 +39,11 @@ const palette = new IngredientPalette(paletteEl, stage);
 
 const cards = new MiniStudyCards(cardsContainer, stage, collection, {
   onSelectPreset: (presetKey) => {
-    stage.loadPreset(presetKey, { withPop: true });
+    stage.loadPreset(presetKey, { animate: true });
     palette.syncFromState();
   },
   onSelectCustom: (study) => {
-    stage.restoreCustomStudy(study);
+    stage.restoreCustomStudy(study, { animate: true });
     palette.syncFromState();
   }
 });

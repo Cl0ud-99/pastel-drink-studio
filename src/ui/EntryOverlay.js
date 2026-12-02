@@ -18,6 +18,10 @@ const STARTERS = [
     ariaLabel: '以樱桃云朵奶冻开场'
   },
   {
+    key: 'sunset',
+    ariaLabel: '以暮色微醺芭菲开场'
+  },
+  {
     key: 'empty',
     ariaLabel: '从空杯开始调制'
   }
@@ -107,6 +111,14 @@ export class EntryOverlay {
           creaminess: 0.90,
           isCocktail: false
         });
+      } else if (item.key === 'sunset') {
+        renderBaseGouacheSwatch(iconCanvas, {
+          id: 'sunset_fizz',
+          swatch: '#f2b37c',
+          absorb: '#9869ca',
+          creaminess: 0.18,
+          isCocktail: true
+        });
       } else {
         renderEmptyGlassMiniIcon(iconCanvas);
       }
@@ -189,9 +201,9 @@ export class EntryOverlay {
     this._syncStarterHighlight();
 
     if (key === 'empty') {
-      this.stage.emptyCup();
+      this.stage.emptyCup({ animate: true });
     } else {
-      this.stage.loadPreset(key, { withPop: true });
+      this.stage.loadPreset(key, { animate: true });
     }
     this.onStarterChange?.(key);
   }

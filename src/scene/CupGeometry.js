@@ -37,6 +37,70 @@ function createProfileSpec(cupType) {
     };
   }
 
+  if (cupType === 'jar') {
+    // Chubby rounded cafe milk-pudding jar with cinched shoulder & flared lip
+    const height = 1.44;
+    const getInnerRadius = (y) => {
+      const t = THREE.MathUtils.clamp(y / height, 0, 1);
+      if (t < 0.12) {
+        const b = t / 0.12;
+        return 0.56 + 0.16 * Math.sin(b * Math.PI * 0.5);
+      }
+      const w = (t - 0.12) / 0.88;
+      const shoulder = THREE.MathUtils.lerp(0.72, 0.59, THREE.MathUtils.smoothstep(w, 0.28, 0.85));
+      const belly = Math.sin(Math.pow(Math.max(w, 1e-4), 0.75) * Math.PI) * 0.14;
+      const lip = Math.pow(Math.max(0, (w - 0.80) / 0.20), 2.0) * 0.075;
+      return shoulder + belly + lip;
+    };
+    const getPolygonScale = (angle) => {
+      return 1.0 + 0.006 * Math.cos(angle * 4.0);
+    };
+    return {
+      cupType,
+      height,
+      minY: 0.025,
+      maxY: height - 0.03,
+      outerRadiusTop: 0.72,
+      wallThickness: 0.024,
+      getInnerRadius,
+      getPolygonScale
+    };
+  }
+
+  if (cupType === 'tulip') {
+    // Tall slender fluted crystal tulip parfait glass with curved petal lip & foot ring
+    const height = 1.72;
+    const getInnerRadius = (y) => {
+      const t = THREE.MathUtils.clamp(y / height, 0, 1);
+      if (t < 0.10) {
+        const b = t / 0.10;
+        return 0.36 + 0.06 * Math.sin(b * Math.PI * 0.5);
+      }
+      const w = (t - 0.10) / 0.90;
+      const base = THREE.MathUtils.lerp(0.42, 0.64, Math.pow(w, 0.65));
+      const belly = Math.sin(Math.pow(w, 0.85) * Math.PI) * 0.19;
+      const tuck = -Math.sin(Math.max(0, (w - 0.55) / 0.45) * Math.PI) * 0.065;
+      const lipFlare = Math.pow(Math.max(0, w - 0.78) / 0.22, 2.0) * 0.075;
+      return base + belly + tuck + lipFlare;
+    };
+    const getPolygonScale = (angle, yNorm = 0.5) => {
+      const yn = THREE.MathUtils.clamp(yNorm, 0, 1);
+      const fluteMask = THREE.MathUtils.smoothstep(yn, 0.08, 0.24)
+        * (1.0 - THREE.MathUtils.smoothstep(yn, 0.84, 0.98));
+      return 1.0 + 0.028 * fluteMask * Math.cos(angle * 12.0);
+    };
+    return {
+      cupType,
+      height,
+      minY: 0.025,
+      maxY: height - 0.03,
+      outerRadiusTop: 0.78,
+      wallThickness: 0.022,
+      getInnerRadius,
+      getPolygonScale
+    };
+  }
+
   // Flagship 'bulky' rounded-octagonal clear dessert cup
   const height = 1.52;
   const getInnerRadius = (y) => {
@@ -124,13 +188,22 @@ function buildRevolvedGeometry({
 function generateCupBodyProfile(cavity) {
   const points = [];
   const h = cavity.height;
-  const steps = 40;
+  const steps = 44;
 
   // Flat slightly recessed bottom disc up to fillet
   points.push({ r: 0.001, y: 0.006, rimWeight: 0.0 });
   points.push({ r: cavity.getInnerRadius(0.01) * 0.82, y: 0.006, rimWeight: 0.1 });
 
-  for (let i = 0; i <= steps; i++) {
+  let startStep = 0;
+  if (cavity.cupType === 'tulip') {
+    // Flared crystal foot ring tapering cleanly into lower stem waist
+    points.push({ r: 0.49, y: 0.006, rimWeight: 0.38 });
+    points.push({ r: 0.50, y: 0.018, rimWeight: 0.52 });
+    points.push({ r: 0.38, y: 0.052, rimWeight: 0.16 });
+    startStep = 2;
+  }
+
+  for (let i = startStep; i <= steps; i++) {
     const t = i / steps;
     const y = t * h;
     const r = cavity.getInnerRadius(y) + cavity.wallThickness;
@@ -138,13 +211,21 @@ function generateCupBodyProfile(cavity) {
     points.push({ r, y, rimWeight: rimBoost });
   }
 
-  // Wide faceted flange lip
+  // Lip profile per silhouette
   const topR = cavity.getInnerRadius(h) + cavity.wallThickness;
   if (cavity.cupType === 'bulky') {
     points.push({ r: topR + 0.038, y: h + 0.010, rimWeight: 0.85 });
     points.push({ r: topR + 0.086, y: h + 0.012, rimWeight: 1.0 });
     points.push({ r: topR + 0.098, y: h - 0.004, rimWeight: 0.88 });
     points.push({ r: topR + 0.082, y: h - 0.020, rimWeight: 0.6 });
+  } else if (cavity.cupType === 'tulip') {
+    points.push({ r: topR + 0.018, y: h + 0.012, rimWeight: 0.95 });
+    points.push({ r: topR + 0.024, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.010, y: h - 0.010, rimWeight: 0.65 });
+  } else if (cavity.cupType === 'jar') {
+    points.push({ r: topR + 0.032, y: h + 0.014, rimWeight: 0.92 });
+    points.push({ r: topR + 0.042, y: h - 0.004, rimWeight: 1.0 });
+    points.push({ r: topR + 0.022, y: h - 0.022, rimWeight: 0.62 });
   } else {
     points.push({ r: topR + 0.038, y: h + 0.010, rimWeight: 0.85 });
     points.push({ r: topR + 0.062, y: h - 0.004, rimWeight: 0.95 });
@@ -157,6 +238,28 @@ function generateCupBodyProfile(cavity) {
 function generateLidCollarProfile(cavity) {
   const h = cavity.height;
   const topR = cavity.getInnerRadius(h) + cavity.wallThickness;
+
+  if (cavity.cupType === 'jar') {
+    // Thick rounded glass jar mouth collar
+    return [
+      { r: topR + 0.044, y: h - 0.018, rimWeight: 0.64 },
+      { r: topR + 0.046, y: h + 0.018, rimWeight: 0.95 },
+      { r: topR + 0.022, y: h + 0.038, rimWeight: 1.0 },
+      { r: topR - 0.010, y: h + 0.036, rimWeight: 0.88 },
+      { r: topR - 0.026, y: h + 0.010, rimWeight: 0.58 }
+    ];
+  }
+
+  if (cavity.cupType === 'tulip') {
+    // Delicate slender rolled crystal rim (no snap-on lid)
+    return [
+      { r: topR + 0.024, y: h - 0.008, rimWeight: 0.65 },
+      { r: topR + 0.026, y: h + 0.012, rimWeight: 0.96 },
+      { r: topR + 0.014, y: h + 0.024, rimWeight: 1.0 },
+      { r: topR - 0.002, y: h + 0.022, rimWeight: 0.88 },
+      { r: topR - 0.014, y: h + 0.006, rimWeight: 0.55 }
+    ];
+  }
 
   if (cavity.cupType === 'deli') {
     return [

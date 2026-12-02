@@ -16,6 +16,9 @@ export function createTableBackdrop(preset, cavity) {
   const baseShadowColor = pastelColor(preset.table.shadowColor);
   const baseSunColor = pastelColor(preset.table.sunColor);
   const baseCausticColor = pastelColor(preset.table.causticColor);
+  const targetBaseColor = baseColor.clone();
+  const targetDeepColor = deepColor.clone();
+  const targetTopMistColor = topMistColor.clone();
   const targetShadowColor = baseShadowColor.clone();
   const targetSunColor = baseSunColor.clone();
   const targetCausticColor = baseCausticColor.clone();
@@ -243,31 +246,40 @@ export function createTableBackdrop(preset, cavity) {
       material.uniforms.uCupRadiusTop.value = nextCavity.getInnerRadius(nextCavity.height) + 0.14;
       material.uniforms.uCupHeight.value = nextCavity.height;
     },
-    updatePreset(nextPreset, nextCavity) {
-      const nextBase = pastelColor(nextPreset.table.baseColor);
-      const nextDeep = pastelColor(nextPreset.table.deepColor);
-      const nextMist = pastelColor(nextPreset.table.topMistColor);
-
-      material.uniforms.uBaseColor.value.copy(nextBase);
-      material.uniforms.uDeepColor.value.copy(nextDeep);
-      material.uniforms.uTopMistColor.value.copy(nextMist);
-      domeMaterial.uniforms.uBaseColor.value.copy(nextBase);
-      domeMaterial.uniforms.uDeepColor.value.copy(nextDeep);
-      domeMaterial.uniforms.uTopMistColor.value.copy(nextMist);
+    updatePreset(nextPreset, nextCavity, instant = true) {
+      targetBaseColor.copy(pastelColor(nextPreset.table.baseColor));
+      targetDeepColor.copy(pastelColor(nextPreset.table.deepColor));
+      targetTopMistColor.copy(pastelColor(nextPreset.table.topMistColor));
 
       baseSunColor.copy(pastelColor(nextPreset.table.sunColor));
       baseShadowColor.copy(pastelColor(nextPreset.table.shadowColor));
       baseCausticColor.copy(pastelColor(nextPreset.table.causticColor));
-      material.uniforms.uSunColor.value.copy(baseSunColor);
-      material.uniforms.uShadowColor.value.copy(baseShadowColor);
-      material.uniforms.uCausticColor.value.copy(baseCausticColor);
-      domeMaterial.uniforms.uSunColor.value.copy(baseSunColor);
+
+      if (instant) {
+        material.uniforms.uBaseColor.value.copy(targetBaseColor);
+        material.uniforms.uDeepColor.value.copy(targetDeepColor);
+        material.uniforms.uTopMistColor.value.copy(targetTopMistColor);
+        domeMaterial.uniforms.uBaseColor.value.copy(targetBaseColor);
+        domeMaterial.uniforms.uDeepColor.value.copy(targetDeepColor);
+        domeMaterial.uniforms.uTopMistColor.value.copy(targetTopMistColor);
+        material.uniforms.uSunColor.value.copy(baseSunColor);
+        material.uniforms.uShadowColor.value.copy(baseShadowColor);
+        material.uniforms.uCausticColor.value.copy(baseCausticColor);
+        domeMaterial.uniforms.uSunColor.value.copy(baseSunColor);
+      }
 
       material.uniforms.uLightDir.value.set(...nextPreset.lightDir).normalize();
       this.updateCupCavity(nextCavity);
     },
     updateLiveDrinkMood(opticalSummary, dt, instant = false) {
-      const rate = instant ? 1.0 : 1 - Math.exp(-3.4 * Math.min(dt, 0.05));
+      const rate = instant ? 1.0 : 1 - Math.exp(-4.2 * Math.min(dt, 0.05));
+      material.uniforms.uBaseColor.value.lerp(targetBaseColor, rate);
+      material.uniforms.uDeepColor.value.lerp(targetDeepColor, rate);
+      material.uniforms.uTopMistColor.value.lerp(targetTopMistColor, rate);
+      domeMaterial.uniforms.uBaseColor.value.copy(material.uniforms.uBaseColor.value);
+      domeMaterial.uniforms.uDeepColor.value.copy(material.uniforms.uDeepColor.value);
+      domeMaterial.uniforms.uTopMistColor.value.copy(material.uniforms.uTopMistColor.value);
+
       if (!opticalSummary.hasLiquid) {
         targetCausticColor.copy(pastelColor('#eef6f3'));
         targetShadowColor.copy(baseShadowColor);

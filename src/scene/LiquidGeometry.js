@@ -149,21 +149,50 @@ export function createMultiLayerLiquidVolume(preset) {
 
       float getInnerRadius(float y) {
         float t = clamp(y / uCupHeight, 0.0, 1.0);
+        if (uCupType == 3) {
+          if (t < 0.12) {
+            return 0.56 + 0.16 * sin((t / 0.12) * 1.5707963);
+          }
+          float w = (t - 0.12) / 0.88;
+          float shoulder = mix(0.72, 0.59, smoothstep(0.28, 0.85, w));
+          float belly = sin(pow(max(w, 1e-4), 0.75) * 3.14159265) * 0.14;
+          float lip = pow(max(1e-4, (w - 0.80) / 0.20), 2.0) * 0.075;
+          return shoulder + belly + lip;
+        }
+        if (uCupType == 2) {
+          if (t < 0.10) {
+            return 0.36 + 0.06 * sin((t / 0.10) * 1.5707963);
+          }
+          float w = (t - 0.10) / 0.90;
+          float base = mix(0.42, 0.64, pow(max(w, 1e-4), 0.65));
+          float belly = sin(pow(max(w, 1e-4), 0.85) * 3.14159265) * 0.19;
+          float tuck = -sin(max(0.0, (w - 0.55) / 0.45) * 3.14159265) * 0.065;
+          float lipFlare = pow(max(1e-4, (w - 0.78) / 0.22), 2.0) * 0.075;
+          return base + belly + tuck + lipFlare;
+        }
         if (uCupType == 1) {
           if (t < 0.08) {
             return 0.54 + 0.09 * sin((t / 0.08) * 1.5707963);
           }
           float wall = (t - 0.08) / 0.92;
-          return mix(0.63, 0.94, pow(wall, 0.92));
+          return mix(0.63, 0.94, pow(max(wall, 1e-4), 0.92));
         }
         if (t < 0.09) {
           return 0.46 + 0.10 * sin((t / 0.09) * 1.5707963);
         }
         float wall = (t - 0.09) / 0.91;
-        return mix(0.56, 0.87, pow(wall, 0.94));
+        return mix(0.56, 0.87, pow(max(wall, 1e-4), 0.94));
       }
 
       float getPolyScale(float angle, float yNorm) {
+        if (uCupType == 3) {
+          return 1.0 + 0.006 * cos(angle * 4.0);
+        }
+        if (uCupType == 2) {
+          float yn = clamp(yNorm, 0.0, 1.0);
+          float fluteMask = smoothstep(0.08, 0.24, yn) * (1.0 - smoothstep(0.84, 0.98, yn));
+          return 1.0 + 0.028 * fluteMask * cos(angle * 12.0);
+        }
         if (uCupType == 1) {
           return 1.0 + 0.008 * cos(angle * 3.0 + yNorm);
         }
@@ -435,7 +464,8 @@ export function createMultiLayerLiquidVolume(preset) {
       mesh.visible = visible;
       if (!visible) return;
 
-      material.uniforms.uCupType.value = drinkState.cupType === 'deli' ? 1 : 0;
+      const ct = drinkState.cupType;
+      material.uniforms.uCupType.value = ct === 'deli' ? 1 : ct === 'tulip' ? 2 : ct === 'jar' ? 3 : 0;
       material.uniforms.uCupHeight.value = cavity.height;
       material.uniforms.uFillLevel.value = payload.fillLevel;
       material.uniforms.uLayerCount.value = payload.count;

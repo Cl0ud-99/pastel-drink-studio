@@ -1,5 +1,4 @@
 import { LIQUIDS, LIQUID_MAP, TOPPINGS, TOPPING_MAP } from '../config/ingredients.js';
-import { MAX_FILL } from '../state/DrinkState.js';
 import { MAX_TOPPINGS } from '../physics/ToppingSystem.js';
 import {
   renderActiveHaloSVG,
@@ -68,12 +67,9 @@ export class IngredientPalette {
   _build() {
     this.mountEl.innerHTML = '';
 
-    // 1. Base Liquid Swatches + Slim Fill Gauge (Textless)
+    // 1. Base Liquid Swatches (Textless)
     const baseSection = document.createElement('section');
     baseSection.className = 'palette-section';
-
-    const baseBody = document.createElement('div');
-    baseBody.className = 'palette-base-row';
 
     const liquidGrid = document.createElement('div');
     liquidGrid.className = 'palette-liquid-grid';
@@ -121,19 +117,7 @@ export class IngredientPalette {
       this.liquidButtons.set(liq.id, item);
     }
 
-    const meterWrap = document.createElement('div');
-    meterWrap.className = 'fill-meter-wrap';
-    meterWrap.setAttribute('aria-hidden', 'true');
-    const meterTrack = document.createElement('div');
-    meterTrack.className = 'fill-meter-track';
-    const meterFill = document.createElement('div');
-    meterFill.className = 'fill-meter-bar';
-    meterTrack.appendChild(meterFill);
-    meterWrap.appendChild(meterTrack);
-    this.meterFillEl = meterFill;
-
-    baseBody.append(liquidGrid, meterWrap);
-    baseSection.appendChild(baseBody);
+    baseSection.appendChild(liquidGrid);
 
     const div1 = document.createElement('canvas');
     div1.className = 'brush-divider';
@@ -364,7 +348,14 @@ export class IngredientPalette {
     const cupType = this.stage.drinkState.cupType;
     if (cupType !== this._renderedCupType && this.cupIconCanvas) {
       this._renderedCupType = cupType;
-      renderToolIconCanvas(this.cupIconCanvas, cupType === 'deli' ? 'cup_deli' : 'cup_bulky');
+      const iconId = cupType === 'deli'
+        ? 'cup_deli'
+        : cupType === 'tulip'
+          ? 'cup_tulip'
+          : cupType === 'jar'
+            ? 'cup_jar'
+            : 'cup_bulky';
+      renderToolIconCanvas(this.cupIconCanvas, iconId);
     }
     this.stirBtn?.classList.toggle('is-active-tool', this.stage.isStirMode());
   }
@@ -380,12 +371,6 @@ export class IngredientPalette {
     if (this._lastRenderedBaseId !== activeBaseId) {
       this._lastRenderedBaseId = activeBaseId;
       this._renderToppings();
-    }
-
-    const fillPct = Math.min(100, Math.max(0, Math.round((state.getFillLevel() / MAX_FILL) * 100)));
-    if (this.meterFillEl) {
-      this.meterFillEl.style.setProperty('--fill-pct', `${fillPct}%`);
-      this.meterFillEl.style.backgroundColor = state.getDisplayMeterColor();
     }
 
     const isFull = this.stage.toppingSystem.getCount() >= MAX_TOPPINGS;

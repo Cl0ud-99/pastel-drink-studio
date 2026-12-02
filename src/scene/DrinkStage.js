@@ -113,7 +113,7 @@ export class DrinkStage {
 
     this._cupSquish = 0;
     this._cupSquishVel = 0;
-    this._clearAnim = null;
+    this._cupSwap = null;
 
     this.loadPreset(initialPreset);
 
@@ -215,9 +215,7 @@ export class DrinkStage {
     this._syncResolutionUniforms(this.width, this.height);
   }
 
-  loadPreset(presetKey, { withPop = false } = {}) {
-    this._finishClearSwapImmediately();
-    this.setStirMode(false);
+  _applyPresetNow(presetKey, { instantTable = true, withPop = false } = {}) {
     const next = PRESETS[presetKey] ?? PRESETS.kiwi;
     this.activePresetKey = next.id;
     this.preset = next;
@@ -232,7 +230,7 @@ export class DrinkStage {
       this.table = createTableBackdrop(next, this.cupRig.cavity);
       this.scene.add(this.table.mesh);
     } else {
-      this.table.updatePreset(next, this.cupRig.cavity);
+      this.table.updatePreset(next, this.cupRig.cavity, instantTable);
     }
 
     if (!this.sparkles) {
@@ -244,11 +242,21 @@ export class DrinkStage {
 
     this.postFX.setParam('paperColor', next.paperColor);
     this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity);
-    this.table.updateLiveDrinkMood(this.drinkState.getOpticalSummary(), 0, true);
+    this.table.updateLiveDrinkMood(this.drinkState.getOpticalSummary(), 0, instantTable);
 
     if (withPop) {
       this.wobble.shake(0.65);
     }
+  }
+
+  loadPreset(presetKey, { animate = false, withPop = false } = {}) {
+    if (animate && this.cupRig) {
+      this._startCupSwap(() => this._applyPresetNow(presetKey, { instantTable: false, withPop: false }));
+      return;
+    }
+    this._finishCupSwapImmediately();
+    this.setStirMode(false);
+    this._applyPresetNow(presetKey, { instantTable: true, withPop });
   }
 
   // Round 2 interactive drink-mixing APIs
@@ -257,7 +265,7 @@ export class DrinkStage {
   }
 
   startPour(liquidId) {
-    this._finishClearSwapImmediately();
+    this._finishCupSwapImmediately();
     this.drinkState.startPour(liquidId);
     this.toppingSystem.reignitePopping(0.8);
   }
@@ -267,7 +275,7 @@ export class DrinkStage {
   }
 
   quickSplash(liquidId) {
-    this._finishClearSwapImmediately();
+    this._finishCupSwapImmediately();
     this.drinkState.triggerQuickSplash(liquidId);
     this.toppingSystem.reignitePopping(0.8);
     this.wobble.wobbleVel.x += (Math.random() - 0.5) * 0.7;
@@ -279,7 +287,7 @@ export class DrinkStage {
   }
 
   dropTopping(toppingId, countOverride) {
-    this._finishClearSwapImmediately();
+    this._finishCupSwapImmediately();
     const baseFill = this.drinkState.getFillLevel();
     const dispBonus = baseFill > 0.005 ? this.toppingSystem.getDisplacementFill() : 0;
     const res = this.toppingSystem.dropTopping(
@@ -295,25 +303,46 @@ export class DrinkStage {
     return res;
   }
 
-  toggleCupType() {
-    this._finishClearSwapImmediately();
-    const nextCupType = this.drinkState.cupType === 'bulky' ? 'deli' : 'bulky';
-    this.drinkState.cupType = nextCupType;
-    this.drinkState._emitChange();
-    this._rebuildCupGeometry(nextCupType);
-    this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity);
+  toggleCupType({ animate = true } = {}) {
+    const order = ['bulky', 'deli', 'tulip', 'jar'];
+    const nextCupType = order[(order.indexOf(this.drinkState.cupType) + 1) % order.length];
+
+    const applyCupChange = () => {
+      this.drinkState.cupType = nextCupType;
+      this.drinkState._emitChange();
+      this._rebuildCupGeometry(nextCupType);
+      const baseFill = this.drinkState.getFillLevel();
+      const dispBonus = baseFill > 0.005 ? this.toppingSystem.getDisplacementFill() : 0;
+      const effectiveFill = baseFill > 0.005 ? Math.min(0.89, baseFill + dispBonus) : 0;
+      this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity, dispBonus);
+      this.toppingSystem.update(0.016, {
+        cavity: this.cupRig.cavity,
+        fillLevel: effectiveFill,
+        liquidCreaminess: this.drinkState.getOpticalSummary().creaminess ?? 0,
+        wobbleController: this.wobble,
+        jellyTint: this.drinkState.getOpticalSummary().jellyTint
+      });
+    };
+
+    if (animate && this.cupRig) {
+      this._startCupSwap(applyCupChange);
+      return nextCupType;
+    }
+
+    this._finishCupSwapImmediately();
+    applyCupChange();
     this.wobble.shake(0.45);
     return nextCupType;
   }
 
   _applySquishScale(group, squish) {
-    const clamped = THREE.MathUtils.clamp(squish, -0.22, 0.28);
-    const sy = THREE.MathUtils.clamp(1.0 + clamped, 0.76, 1.24);
+    const clamped = THREE.MathUtils.clamp(squish, -0.26, 0.32);
+    const sy = THREE.MathUtils.clamp(1.0 + clamped, 0.72, 1.28);
     const sxz = 1.0 / Math.sqrt(sy);
     group.scale.set(sxz, sy, sxz);
   }
 
-  _stepSquishSpring(obj, squishKey, velKey, dt, k = 215.0, d = 11.2) {
+  _stepSquishSpring(obj, squishKey, velKey, dt, k = 230.0, d = 8.4) {
     const stepDt = Math.min(dt, 0.033);
     if (stepDt <= 0) return;
     const subDt = stepDt * 0.5;
@@ -322,7 +351,7 @@ export class DrinkStage {
       obj[velKey] += acc * subDt;
       obj[squishKey] += obj[velKey] * subDt;
     }
-    obj[squishKey] = THREE.MathUtils.clamp(obj[squishKey], -0.22, 0.28);
+    obj[squishKey] = THREE.MathUtils.clamp(obj[squishKey], -0.26, 0.32);
     if (Math.abs(obj[squishKey]) < 0.0008 && Math.abs(obj[velKey]) < 0.008) {
       obj[squishKey] = 0;
       obj[velKey] = 0;
@@ -337,24 +366,87 @@ export class DrinkStage {
     this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity);
   }
 
-  _disposeClearIncoming(anim) {
-    if (!anim) return;
-    this.scene.remove(anim.incomingGroup);
-    anim.incomingRig.dispose();
-    anim.incomingBackMat.dispose();
-    anim.incomingFrontMat.dispose();
-    anim.incomingLidMat.dispose();
+  _createOutgoingSnapshot() {
+    const group = new THREE.Group();
+    group.name = 'OutgoingCupSnapshot';
+    group.position.set(this.wobble.cupPos.x, 0, this.wobble.cupPos.y);
+    this._applySquishScale(group, this._cupSquish);
+
+    // Move old cup rig cleanly out of cupRoot so _rebuildCupGeometry builds the new one cleanly
+    const oldRig = this.cupRig;
+    const backMat = this.cupBackMat;
+    const frontMat = this.cupFrontMat;
+    const lidMat = this.lidRimMat;
+
+    this.cupRoot.remove(oldRig.group);
+    group.add(oldRig.group);
+    this.cupRig = null;
+    this.cupBackMat = null;
+    this.cupFrontMat = null;
+    this.lidRimMat = null;
+
+    let liquidMat = null;
+    if (this.liquidVolume.mesh.visible) {
+      liquidMat = this.liquidVolume.material.clone();
+      // Deep-copy scalar/color arrays so uniform mutations on the new drink cannot affect outgoing drink
+      liquidMat.uniforms.uLayerTops.value = new Float32Array(this.liquidVolume.material.uniforms.uLayerTops.value);
+      liquidMat.uniforms.uLayerCreams.value = new Float32Array(this.liquidVolume.material.uniforms.uLayerCreams.value);
+      liquidMat.uniforms.uLayerColors.value = this.liquidVolume.material.uniforms.uLayerColors.value.map((c) => c.clone());
+      liquidMat.uniforms.uLayerAbsorbs.value = this.liquidVolume.material.uniforms.uLayerAbsorbs.value.map((c) => c.clone());
+      const oldLiquidMesh = new THREE.Mesh(this.liquidVolume.mesh.geometry, liquidMat);
+      oldLiquidMesh.layers.set(2);
+      group.add(oldLiquidMesh);
+    }
+
+    const toppingMats = [];
+    for (const item of this.toppingSystem.items) {
+      const m = item.material.clone();
+      const cloneMesh = new THREE.Mesh(item.geometry, m);
+      cloneMesh.layers.set(0);
+      cloneMesh.position.copy(item.mesh.position);
+      cloneMesh.rotation.copy(item.mesh.rotation);
+      cloneMesh.scale.copy(item.mesh.scale);
+      group.add(cloneMesh);
+      toppingMats.push(m);
+    }
+
+    return {
+      group,
+      rig: oldRig,
+      backMat,
+      frontMat,
+      lidMat,
+      liquidMat,
+      toppingMats,
+      outerR: oldRig.cavity.outerRadiusTop,
+      wobble: this.wobble.wobble.clone(),
+      wobbleVel: this.wobble.wobbleVel.clone(),
+      tilt: this.wobble.cupTilt.clone(),
+      tiltVel: this.wobble.tiltVel.clone(),
+      squish: this._cupSquish,
+      squishVel: this._cupSquishVel
+    };
   }
 
-  _finishClearSwapImmediately() {
-    const anim = this._clearAnim;
-    if (!anim) return;
-    this._clearAnim = null;
-
-    this._disposeClearIncoming(anim);
-    if (!anim.handedOff) {
-      this._clearContentsNow();
+  _disposeOutgoingSnapshot(outgoing) {
+    if (!outgoing) return;
+    this.scene.remove(outgoing.group);
+    outgoing.rig?.dispose();
+    outgoing.backMat?.dispose();
+    outgoing.frontMat?.dispose();
+    outgoing.lidMat?.dispose();
+    outgoing.liquidMat?.dispose();
+    for (const m of outgoing.toppingMats) {
+      m.dispose();
     }
+  }
+
+  _finishCupSwapImmediately() {
+    const swap = this._cupSwap;
+    if (!swap) return;
+    this._cupSwap = null;
+
+    this._disposeOutgoingSnapshot(swap.outgoing);
 
     this.wobble.cupPos.set(0, 0);
     this.wobble.cupVel.set(0, 0);
@@ -372,9 +464,9 @@ export class DrinkStage {
     }
   }
 
-  _startClearSwap() {
-    if (this._clearAnim?.active) {
-      this._finishClearSwapImmediately();
+  _startCupSwap(applyNewStateFn) {
+    if (this._cupSwap?.active) {
+      this._finishCupSwapImmediately();
     }
 
     this.drinkState.stopPour();
@@ -389,156 +481,160 @@ export class DrinkStage {
       rightDir.normalize();
     }
 
-    const incomingRig = createCupRig(this.drinkState.cupType);
-    const incomingBackMat = createCupBackMaterial(this.preset);
-    const incomingFrontMat = createCupFrontMaterial(this.preset, false);
-    const incomingLidMat = createCupFrontMaterial(this.preset, true);
+    const oldStartX = this.wobble.cupPos.x;
+    const oldStartZ = this.wobble.cupPos.y;
+    const outgoing = this._createOutgoingSnapshot();
+    this.scene.add(outgoing.group);
 
-    incomingFrontMat.uniforms.uResolution.value.set(this.width, this.height);
-    incomingLidMat.uniforms.uResolution.value.set(this.width, this.height);
+    this._cupSquish = -0.06;
+    this._cupSquishVel = 0;
+    this.wobble.wobble.set(0, 0);
+    this.wobble.wobbleVel.set(0, 0);
+    this.wobble.cupTilt.set(0, 0);
+    this.wobble.tiltVel.set(0, 0);
 
-    incomingRig.cupBackMesh.material = incomingBackMat;
-    incomingRig.cupFrontMesh.material = incomingFrontMat;
-    incomingRig.lidRimMesh.material = incomingLidMat;
+    applyNewStateFn();
 
-    const incomingGroup = new THREE.Group();
-    incomingGroup.add(incomingRig.group);
-    incomingGroup.position.set(rightDir.x * 3.75, 0, rightDir.z * 3.75);
-    this.scene.add(incomingGroup);
+    const contactDist = Math.max(1.42, (outgoing.outerR + this.cupRig.cavity.outerRadiusTop) * 0.90);
+    const startOffset = 3.85;
+    this.wobble.cupPos.set(rightDir.x * startOffset, rightDir.z * startOffset);
+    this.wobble.cupVel.set(0, 0);
+    this.wobble.targetPos.set(0, 0);
+    this.cupRoot.position.set(rightDir.x * startOffset, 0, rightDir.z * startOffset);
+    this._applySquishScale(this.cupRoot, this._cupSquish);
 
-    this._clearAnim = {
+    this._cupSwap = {
       active: true,
       t: 0,
       bumped: false,
-      handedOff: false,
       rightDir,
-      oldStartX: this.wobble.cupPos.x,
-      oldStartZ: this.wobble.cupPos.y,
+      contactDist,
+      oldStartX,
+      oldStartZ,
       oldOffset: 0,
       oldVel: 0,
-      newOffset: 3.75,
+      newOffset: startOffset,
       newVel: 0,
-      newTilt: new THREE.Vector2(),
-      newWobble: new THREE.Vector2(),
-      newSquish: -0.06,
-      newSquishVel: 0,
-      incomingRig,
-      incomingBackMat,
-      incomingFrontMat,
-      incomingLidMat,
-      incomingGroup
+      outgoing
     };
   }
 
-  _updateClearSwap(dt, elapsed) {
-    const anim = this._clearAnim;
-    if (!anim || !anim.active) return;
+  _updateCupSwap(dt, elapsed) {
+    const swap = this._cupSwap;
+    if (!swap || !swap.active) return;
 
     const stepDt = Math.min(dt, 0.04);
-    anim.t += stepDt;
+    swap.t += stepDt;
 
-    if (!anim.bumped) {
-      const u = THREE.MathUtils.clamp(anim.t / 0.20, 0, 1);
-      const ease = Math.pow(u, 1.35);
-      anim.newOffset = THREE.MathUtils.lerp(3.75, 1.72, ease);
-      anim.newTilt.set(anim.rightDir.x * 0.16 * u, anim.rightDir.z * 0.16 * u);
-      anim.newSquish = -0.07 * Math.sin(u * Math.PI * 0.7);
+    const out = swap.outgoing;
+    const rdx = swap.rightDir.x;
+    const rdz = swap.rightDir.z;
+
+    if (!swap.bumped) {
+      const u = THREE.MathUtils.clamp(swap.t / 0.19, 0, 1);
+      swap.newOffset = THREE.MathUtils.lerp(3.85, swap.contactDist, Math.pow(u, 1.32));
+      this.wobble.cupTilt.set(rdx * 0.20 * u, rdz * 0.20 * u);
+      this._cupSquish = -0.10 * Math.sin(u * Math.PI * 0.75);
     }
 
-    if (anim.t >= 0.20 && !anim.bumped) {
-      anim.bumped = true;
-      anim.oldVel = -12.4;
-      anim.newVel = -5.6;
+    if (swap.t >= 0.19 && !swap.bumped) {
+      swap.bumped = true;
+      swap.oldVel = -13.4;
+      swap.newVel = -6.4;
       this.sound.playCupBonk();
 
-      this.wobble.wobbleVel.x -= anim.rightDir.x * 7.8;
-      this.wobble.wobbleVel.y -= anim.rightDir.z * 7.8;
-      this.wobble.tiltVel.x -= anim.rightDir.x * 2.8;
-      this.wobble.tiltVel.y -= anim.rightDir.z * 2.8;
-      this._cupSquishVel += 6.2;
+      // Old cup receives energetic shove leftward + tall impact squish + wild jelly slosh
+      out.wobbleVel.x -= rdx * 9.5;
+      out.wobbleVel.y -= rdz * 9.5;
+      out.tiltVel.x -= rdx * 3.8;
+      out.tiltVel.y -= rdz * 3.8;
+      out.squishVel += 9.5;
+
+      // New cup bounces into center with tall Q-elastic bonk stretch & crisp liquid ring
+      this._cupSquishVel += 10.2;
+      this.wobble.wobbleVel.x += rdx * 6.2;
+      this.wobble.wobbleVel.y += rdz * 6.2;
+      this.wobble.tiltVel.x += rdx * 2.5;
+      this.wobble.tiltVel.y += rdz * 2.5;
       this.toppingSystem.reignitePopping(0.95);
-
-      anim.newSquishVel += 6.8;
-      anim.newWobble.set(anim.rightDir.x * 0.32, anim.rightDir.z * 0.32);
     }
 
-    if (anim.bumped && !anim.handedOff) {
-      anim.oldVel *= Math.exp(-0.8 * stepDt);
-      anim.oldOffset += anim.oldVel * stepDt;
+    if (swap.bumped) {
+      swap.oldVel *= Math.exp(-0.75 * stepDt);
+      swap.oldOffset += swap.oldVel * stepDt;
 
-      const acc = (0 - anim.newOffset) * 98.0 - anim.newVel * 9.2;
-      anim.newVel += acc * stepDt;
-      anim.newOffset += anim.newVel * stepDt;
+      // Underdamped spring glides new cup into center with joyful overshoot
+      const acc = (0 - swap.newOffset) * 108.0 - swap.newVel * 8.4;
+      swap.newVel += acc * stepDt;
+      swap.newOffset += swap.newVel * stepDt;
 
-      const targetTiltX = THREE.MathUtils.clamp(-anim.rightDir.x * anim.newVel * 0.04, -0.26, 0.26);
-      const targetTiltZ = THREE.MathUtils.clamp(-anim.rightDir.z * anim.newVel * 0.04, -0.26, 0.26);
-      const tiltFollow = 1.0 - Math.exp(-14.0 * stepDt);
-      anim.newTilt.x = THREE.MathUtils.lerp(anim.newTilt.x, targetTiltX, tiltFollow);
-      anim.newTilt.y = THREE.MathUtils.lerp(anim.newTilt.y, targetTiltZ, tiltFollow);
+      // Keep wobble/tilt springs active for outgoing snapshot
+      const oxa = -out.wobble.x * 165.0 - out.wobbleVel.x * 2.5;
+      const oza = -out.wobble.y * 165.0 - out.wobbleVel.y * 2.5;
+      out.wobbleVel.x += oxa * stepDt;
+      out.wobbleVel.y += oza * stepDt;
+      out.wobble.x = THREE.MathUtils.clamp(out.wobble.x + out.wobbleVel.x * stepDt, -0.78, 0.78);
+      out.wobble.y = THREE.MathUtils.clamp(out.wobble.y + out.wobbleVel.y * stepDt, -0.78, 0.78);
 
-      const wobDecay = Math.exp(-3.2 * stepDt);
-      anim.newWobble.multiplyScalar(wobDecay);
-      this._stepSquishSpring(anim, 'newSquish', 'newSquishVel', stepDt);
+      const ttx = THREE.MathUtils.clamp(-rdx * swap.oldVel * 0.032, -0.30, 0.30);
+      const ttz = THREE.MathUtils.clamp(-rdz * swap.oldVel * 0.032, -0.30, 0.30);
+      out.tiltVel.x += ((ttx - out.tilt.x) * 120.0 - out.tiltVel.x * 11.0) * stepDt;
+      out.tiltVel.y += ((ttz - out.tilt.y) * 120.0 - out.tiltVel.y * 11.0) * stepDt;
+      out.tilt.x += out.tiltVel.x * stepDt;
+      out.tilt.y += out.tiltVel.y * stepDt;
+
+      this._stepSquishSpring(out, 'squish', 'squishVel', stepDt, 230.0, 8.4);
+      this._stepSquishSpring(this, '_cupSquish', '_cupSquishVel', stepDt, 230.0, 8.4);
     }
 
-    const oldX = anim.oldStartX + anim.rightDir.x * anim.oldOffset;
-    const oldZ = anim.oldStartZ + anim.rightDir.z * anim.oldOffset;
-    this.cupRoot.position.set(oldX, 0, oldZ);
-    this.wobble.cupPos.set(oldX, oldZ);
-    this._stepSquishSpring(this, '_cupSquish', '_cupSquishVel', stepDt);
-    this._applySquishScale(this.cupRoot, this._cupSquish);
+    // Apply transform & shader uniforms to outgoing snapshot group
+    const oldX = swap.oldStartX + rdx * swap.oldOffset;
+    const oldZ = swap.oldStartZ + rdz * swap.oldOffset;
+    out.group.position.set(oldX, 0, oldZ);
+    this._applySquishScale(out.group, out.squish);
 
-    const newX = anim.rightDir.x * anim.newOffset;
-    const newZ = anim.rightDir.z * anim.newOffset;
-    anim.incomingGroup.position.set(newX, 0, newZ);
-    this._applySquishScale(anim.incomingGroup, anim.newSquish);
-
-    for (const mat of [anim.incomingBackMat, anim.incomingFrontMat, anim.incomingLidMat]) {
-      mat.uniforms.uWobble.value.copy(anim.newWobble);
-      mat.uniforms.uCupTilt.value.copy(anim.newTilt);
+    for (const mat of [out.backMat, out.frontMat, out.lidMat, out.liquidMat, ...out.toppingMats]) {
+      if (!mat) continue;
+      mat.uniforms.uWobble.value.copy(out.wobble);
+      mat.uniforms.uCupTilt.value.copy(out.tilt);
       mat.uniforms.uTime.value = elapsed;
     }
 
+    // Position new live cup (this.cupRoot) & sync wobble targetPos for tilt acceleration cues
+    const newX = rdx * swap.newOffset;
+    const newZ = rdz * swap.newOffset;
+    this.wobble.cupPos.set(newX, newZ);
+    this.wobble.cupVel.set(rdx * swap.newVel, rdz * swap.newVel);
+    this.cupRoot.position.set(newX, 0, newZ);
+    this._applySquishScale(this.cupRoot, this._cupSquish);
+
     if (this.table) {
-      this.table.material.uniforms.uCupPos2.value.set(newX, newZ);
-      this.table.material.uniforms.uCup2ShadowStrength.value = 0.44;
+      this.table.material.uniforms.uCupPos2.value.set(oldX, oldZ);
+      this.table.material.uniforms.uCup2ShadowStrength.value = 0.48 * Math.max(0, 1 - Math.abs(swap.oldOffset) / 4.6);
     }
 
-    if (anim.oldOffset <= -4.8 || anim.t >= 0.62) {
-      anim.handedOff = true;
-      this._clearContentsNow();
-
-      this.wobble.cupPos.set(newX, newZ);
-      this.wobble.cupVel.set(anim.rightDir.x * anim.newVel, anim.rightDir.z * anim.newVel);
-      this.wobble.targetPos.set(0, 0);
-      this.wobble.cupTilt.copy(anim.newTilt);
-      this.wobble.tiltVel.set(anim.rightDir.x * 0.8, anim.rightDir.z * 0.8);
-      this.wobble.wobble.copy(anim.newWobble);
-      this.wobble.wobbleVel.set(anim.rightDir.x * 2.2, anim.rightDir.z * 2.2);
-
-      this._cupSquish = anim.newSquish;
-      this._cupSquishVel = anim.newSquishVel;
-      this.cupRoot.position.set(newX, 0, newZ);
-      this._applySquishScale(this.cupRoot, this._cupSquish);
-
-      this._disposeClearIncoming(anim);
+    if (swap.oldOffset <= -4.9 || swap.t >= 0.72) {
+      this._disposeOutgoingSnapshot(out);
       if (this.table) {
         this.table.material.uniforms.uCup2ShadowStrength.value = 0.0;
         this.table.material.uniforms.uCupPos2.value.set(99, 99);
       }
       this.wobble.setSlideLocked(false);
-      this._clearAnim = null;
+      this._cupSwap = null;
     }
   }
 
   emptyCup({ animate = true } = {}) {
-    if (!animate) {
-      this._finishClearSwapImmediately();
+    if (!animate || !this.cupRig) {
+      this._finishCupSwapImmediately();
       this._clearContentsNow();
       this.wobble.shake(0.32);
       return;
     }
-    this._startClearSwap();
+    this._startCupSwap(() => {
+      this._rebuildCupGeometry(this.drinkState.cupType);
+      this._clearContentsNow();
+    });
   }
 
   shakeCup() {
@@ -592,9 +688,11 @@ export class DrinkStage {
     if (this.lidRimMat) {
       this.lidRimMat.uniforms.uResolution.value.set(w, h);
     }
-    if (this._clearAnim) {
-      this._clearAnim.incomingFrontMat.uniforms.uResolution.value.set(w, h);
-      this._clearAnim.incomingLidMat.uniforms.uResolution.value.set(w, h);
+    if (this._cupSwap?.outgoing) {
+      const out = this._cupSwap.outgoing;
+      out.frontMat?.uniforms.uResolution.value.set(w, h);
+      out.lidMat?.uniforms.uResolution.value.set(w, h);
+      out.liquidMat?.uniforms.uResolution.value.set(w, h);
     }
   }
 
@@ -649,6 +747,9 @@ export class DrinkStage {
 
     this.renderer.setRenderTarget(sceneTarget);
     this.liquidVolume.material.uniforms.uRefractTex.value = refractA.texture;
+    if (this._cupSwap?.outgoing?.liquidMat) {
+      this._cupSwap.outgoing.liquidMat.uniforms.uRefractTex.value = refractA.texture;
+    }
     cam.layers.set(2);
     this.renderer.render(this.scene, cam);
 
@@ -657,9 +758,10 @@ export class DrinkStage {
     this.renderer.setRenderTarget(sceneTarget);
     this.cupFrontMat.uniforms.uRefractTex.value = refractB.texture;
     this.lidRimMat.uniforms.uRefractTex.value = refractB.texture;
-    if (this._clearAnim) {
-      this._clearAnim.incomingFrontMat.uniforms.uRefractTex.value = refractB.texture;
-      this._clearAnim.incomingLidMat.uniforms.uRefractTex.value = refractB.texture;
+    if (this._cupSwap?.outgoing) {
+      const out = this._cupSwap.outgoing;
+      if (out.frontMat) out.frontMat.uniforms.uRefractTex.value = refractB.texture;
+      if (out.lidMat) out.lidMat.uniforms.uRefractTex.value = refractB.texture;
     }
     cam.layers.set(3);
     this.renderer.render(this.scene, cam);
@@ -748,7 +850,7 @@ export class DrinkStage {
   }
 
   renderThumbnail(presetKey, targetCanvas) {
-    this._finishClearSwapImmediately();
+    this._finishCupSwapImmediately();
     const prevKey = this.activePresetKey;
     const prevPreset = this.preset;
     const prevDrinkSnap = this.drinkState.cloneSnapshot();
@@ -811,7 +913,7 @@ export class DrinkStage {
   }
 
   renderCurrentDrinkThumbnail(targetCanvas) {
-    this._finishClearSwapImmediately();
+    this._finishCupSwapImmediately();
     const prevPos = this.cupRoot.position.clone();
     const prevScale = this.cupRoot.scale.clone();
     const prevWobble = this.wobble.wobble.clone();
@@ -847,7 +949,7 @@ export class DrinkStage {
   }
 
   capturePaintingCanvas(size = 920) {
-    this._finishClearSwapImmediately();
+    this._finishCupSwapImmediately();
     return this._captureOffscreenSquareCanvas(size, {
       useCurrentCameraAngle: true,
       hideParticles: false,
@@ -875,10 +977,7 @@ export class DrinkStage {
     };
   }
 
-  restoreCustomStudy(study) {
-    if (!study?.drinkSnap) return;
-    this._finishClearSwapImmediately();
-    this.setStirMode(false);
+  _applyCustomStudyNow(study, { instantTable = true, withPop = false } = {}) {
     const nextPreset = PRESETS[study.presetKey] ?? PRESETS.kiwi;
     this.activePresetKey = nextPreset.id;
     this.preset = nextPreset;
@@ -891,12 +990,25 @@ export class DrinkStage {
       entries: study.toppingSnap?.entries ?? []
     });
     this.poppingFX.clear();
-    this.table.updatePreset(nextPreset, this.cupRig.cavity);
+    this.table.updatePreset(nextPreset, this.cupRig.cavity, instantTable);
     this.sparkles.updatePreset(nextPreset);
     this.postFX.setParam('paperColor', nextPreset.paperColor);
     this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity);
-    this.table.updateLiveDrinkMood(this.drinkState.getOpticalSummary(), 0, true);
-    this.wobble.shake(0.55);
+    this.table.updateLiveDrinkMood(this.drinkState.getOpticalSummary(), 0, instantTable);
+    if (withPop) {
+      this.wobble.shake(0.55);
+    }
+  }
+
+  restoreCustomStudy(study, { animate = true } = {}) {
+    if (!study?.drinkSnap) return;
+    if (animate && this.cupRig) {
+      this._startCupSwap(() => this._applyCustomStudyNow(study, { instantTable: false, withPop: false }));
+      return;
+    }
+    this._finishCupSwapImmediately();
+    this.setStirMode(false);
+    this._applyCustomStudyNow(study, { instantTable: true, withPop: true });
   }
 
   _syncCameraFovToFrame() {
@@ -961,15 +1073,15 @@ export class DrinkStage {
         this.sound.playChime('fusion');
       }
 
-      if (this._clearAnim?.active) {
-        this._updateClearSwap(dt, elapsed);
+      if (this._cupSwap?.active) {
+        this._updateCupSwap(dt, elapsed);
       } else {
-        this._stepSquishSpring(this, '_cupSquish', '_cupSquishVel', dt);
+        this._stepSquishSpring(this, '_cupSquish', '_cupSquishVel', dt, 230.0, 8.4);
         this._applySquishScale(this.cupRoot, this._cupSquish);
       }
 
       this.controls.update();
-      this.wobble.update(dt, { skipSlide: Boolean(this._clearAnim?.active) });
+      this.wobble.update(dt, { skipSlide: Boolean(this._cupSwap?.active) });
 
       const motionSpeed = this.wobble.cupVel.length() + this.wobble.wobbleVel.length() * 0.42;
       if (this.wobble.isDraggingCup || motionSpeed > 0.72) {
@@ -1029,7 +1141,7 @@ export class DrinkStage {
 
       const surfaceY = Math.max(0.05, effectiveFill * this.cupRig.cavity.height);
       const fizz = this.drinkState.getFizzProfile();
-      if (fizz.rate > 0.02 && effectiveFill >= 0.06 && !this._clearAnim?.active) {
+      if (fizz.rate > 0.02 && effectiveFill >= 0.06 && !this._cupSwap?.active) {
         this._fizzAccum += fizz.rate * 28.0 * Math.min(dt, 0.05);
         while (this._fizzAccum >= 1.0) {
           this._fizzAccum -= 1.0;
@@ -1062,7 +1174,7 @@ export class DrinkStage {
 
   dispose() {
     cancelAnimationFrame(this._rafId);
-    this._finishClearSwapImmediately();
+    this._finishCupSwapImmediately();
     this.wobble.dispose();
     this.controls.dispose();
     this.toppingSystem.dispose();
