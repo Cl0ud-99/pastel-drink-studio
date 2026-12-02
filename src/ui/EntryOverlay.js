@@ -58,7 +58,7 @@ export class EntryOverlay {
   _build() {
     this.coverEl.innerHTML = '';
 
-    // Clean art-gallery mark: 'atelier' calligraphy + sunlit gouache wash + pigment test dabs
+    // Clean art-gallery mark: 'Cloud' calligraphy + sunlit gouache wash + pigment test dabs
     const brandSection = document.createElement('div');
     brandSection.className = 'entry-brand';
 
@@ -72,7 +72,7 @@ export class EntryOverlay {
 
     const titleEl = document.createElement('h1');
     titleEl.className = 'entry-title';
-    titleEl.textContent = 'atelier';
+    titleEl.textContent = 'Cloud';
 
     titleWrap.append(titleWash, titleEl);
 

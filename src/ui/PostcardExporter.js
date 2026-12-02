@@ -53,7 +53,7 @@ export function exportDrinkPostcard(stage) {
   ctx.textAlign = 'right';
   ctx.fillStyle = 'rgba(64, 58, 49, 0.78)';
   ctx.font = '600 44px Caveat, Georgia, cursive';
-  ctx.fillText('atelier', 992, 1118);
+  ctx.fillText('Cloud', 992, 1118);
 
   ctx.fillStyle = 'rgba(84, 78, 67, 0.50)';
   ctx.font = '500 26px Caveat, Georgia, serif';
@@ -64,7 +64,7 @@ export function exportDrinkPostcard(stage) {
     const url = card.toDataURL('image/png');
     const a = document.createElement('a');
     a.href = url;
-    a.download = `pastel-drink-atelier-${formatStamp(now)}.png`;
+    a.download = `pastel-drink-cloud-${formatStamp(now)}.png`;
     document.body.appendChild(a);
     a.click();
     a.remove();

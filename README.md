@@ -1,6 +1,6 @@
-# Pastel Drink Studio (`atelier`)
+# Pastel Drink Studio (`Cloud`)
 
-An interactive real-time 3D pastel gouache and cold-press watercolor drink-mixing atelier built with Three.js and custom WebGL2 / GLSL ES 3.00 shaders.
+An interactive real-time 3D pastel gouache and cold-press watercolor drink-mixing studio built with Three.js and custom WebGL2 / GLSL ES 3.00 shaders.
 
 ## Features
 
