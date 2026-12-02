@@ -1,0 +1,460 @@
+import * as THREE from 'three';
+import { pastelColor } from '../config/presets.js';
+import { MAX_LAYERS } from '../state/DrinkState.js';
+
+function buildUnitLiquidGeometry(radialSegments = 72, heightSegments = 36, capRings = 12) {
+  const cols = radialSegments + 1;
+  const positions = [];
+  const uvs = [];
+  const angles = [];
+  const heightFracs = [];
+  const radialFracs = [];
+  const isCaps = [];
+  const indices = [];
+
+  for (let i = 0; i <= heightSegments; i++) {
+    const v = i / heightSegments;
+    for (let j = 0; j <= radialSegments; j++) {
+      const u = j / radialSegments;
+      const ang = u * Math.PI * 2;
+      positions.push(Math.cos(ang), v, Math.sin(ang));
+      uvs.push(u, v);
+      angles.push(ang);
+      heightFracs.push(v);
+      radialFracs.push(1.0);
+      isCaps.push(0.0);
+    }
+  }
+
+  for (let i = 0; i < heightSegments; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * cols + j;
+      const b = a + 1;
+      const c = (i + 1) * cols + j;
+      const d = c + 1;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  const capBase = positions.length / 3;
+  for (let k = 0; k <= capRings; k++) {
+    const rFrac = k / capRings;
+    for (let j = 0; j <= radialSegments; j++) {
+      const u = j / radialSegments;
+      const ang = u * Math.PI * 2;
+      positions.push(Math.cos(ang) * rFrac, 1.0, Math.sin(ang) * rFrac);
+      uvs.push(0.5 + Math.cos(ang) * 0.5 * rFrac, 0.5 + Math.sin(ang) * 0.5 * rFrac);
+      angles.push(ang);
+      heightFracs.push(1.0);
+      radialFracs.push(rFrac);
+      isCaps.push(1.0);
+    }
+  }
+
+  for (let k = 0; k < capRings; k++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = capBase + k * cols + j;
+      const b = a + 1;
+      const c = capBase + (k + 1) * cols + j;
+      const d = c + 1;
+      indices.push(a, b, c);
+      indices.push(b, d, c);
+    }
+  }
+
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setAttribute('aAngle', new THREE.Float32BufferAttribute(angles, 1));
+  geo.setAttribute('aHeightFrac', new THREE.Float32BufferAttribute(heightFracs, 1));
+  geo.setAttribute('aRadialFrac', new THREE.Float32BufferAttribute(radialFracs, 1));
+  geo.setAttribute('aIsCap', new THREE.Float32BufferAttribute(isCaps, 1));
+  geo.setIndex(indices);
+  return geo;
+}
+
+export function createMultiLayerLiquidVolume(preset) {
+  const geometry = buildUnitLiquidGeometry(72, 36, 12);
+
+  const defaultColors = Array.from({ length: MAX_LAYERS }, () => pastelColor('#78de65'));
+  const defaultAbsorbs = Array.from({ length: MAX_LAYERS }, () => pastelColor('#46b04d'));
+  const defaultTops = new Float32Array(MAX_LAYERS).fill(1.0);
+  const defaultCreams = new Float32Array(MAX_LAYERS).fill(0.4);
+
+  const material = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    transparent: true,
+    depthWrite: true,
+    depthTest: true,
+    side: THREE.FrontSide,
+    toneMapped: false,
+    uniforms: {
+      uRefractTex: { value: null },
+      uResolution: { value: new THREE.Vector2(1280, 800) },
+      uLightDir: { value: new THREE.Vector3(...preset.lightDir).normalize() },
+      uCupType: { value: preset.cupType === 'deli' ? 1 : 0 },
+      uCupHeight: { value: preset.cupType === 'deli' ? 1.18 : 1.52 },
+      uFillLevel: { value: 0.82 },
+      uMeniscusHeight: { value: 0.048 },
+      uWobble: { value: new THREE.Vector2() },
+      uCupTilt: { value: new THREE.Vector2() },
+      uSplashCenter: { value: new THREE.Vector2() },
+      uPourRipple: { value: 0.0 },
+      uTime: { value: 0.0 },
+      uLayerCount: { value: 2 },
+      uLayerColors: { value: defaultColors },
+      uLayerAbsorbs: { value: defaultAbsorbs },
+      uLayerTops: { value: defaultTops },
+      uLayerCreams: { value: defaultCreams },
+      uDiffusion: { value: 0.08 },
+      uMixProgress: { value: 0.0 },
+      uSwirlPhase: { value: 0.0 },
+      uBlendedColor: { value: pastelColor('#78de65') },
+      uBlendedAbsorb: { value: pastelColor('#46b04d') },
+      uBlendedCream: { value: 0.4 }
+    },
+    vertexShader: /* glsl */ `
+      in float aAngle;
+      in float aHeightFrac;
+      in float aRadialFrac;
+      in float aIsCap;
+
+      uniform int uCupType;
+      uniform float uCupHeight;
+      uniform float uFillLevel;
+      uniform float uMeniscusHeight;
+      uniform vec2 uWobble;
+      uniform vec2 uCupTilt;
+      uniform vec2 uSplashCenter;
+      uniform float uPourRipple;
+      uniform float uTime;
+
+      out vec3 vWorldPos;
+      out vec3 vWorldNormal;
+      out vec2 vUv;
+      out float vAngle;
+      out float vLayerCoord;
+      out float vMeniscus;
+      out float vIsCap;
+      out float vRadialFrac;
+
+      float getPolygonFactor(float angle, float sides, float roundness) {
+        float sector = 6.2831853 / sides;
+        float halfSector = sector * 0.5;
+        float local = abs(mod(mod(angle, sector) + sector, sector) - halfSector);
+        float poly = cos(halfSector) / max(0.45, cos(local));
+        return mix(poly, 1.0, roundness);
+      }
+
+      float getInnerRadius(float y) {
+        float t = clamp(y / uCupHeight, 0.0, 1.0);
+        if (uCupType == 1) {
+          if (t < 0.08) {
+            return 0.54 + 0.09 * sin((t / 0.08) * 1.5707963);
+          }
+          float wall = (t - 0.08) / 0.92;
+          return mix(0.63, 0.94, pow(wall, 0.92));
+        }
+        if (t < 0.09) {
+          return 0.46 + 0.10 * sin((t / 0.09) * 1.5707963);
+        }
+        float wall = (t - 0.09) / 0.91;
+        return mix(0.56, 0.87, pow(wall, 0.94));
+      }
+
+      float getPolyScale(float angle, float yNorm) {
+        if (uCupType == 1) {
+          return 1.0 + 0.008 * cos(angle * 3.0 + yNorm);
+        }
+        float roundness = mix(0.68, 0.44, clamp(yNorm, 0.0, 1.0));
+        return getPolygonFactor(angle + 0.22, 8.0, roundness);
+      }
+
+      vec3 evalLiquidPos(float ang, float hFrac, float rFrac, float isCap) {
+        float minY = 0.024 * uCupHeight;
+        float maxY = max(minY + 0.025, uFillLevel * uCupHeight);
+        float baseY = mix(minY, maxY, hFrac);
+
+        float menRise = 0.0;
+        if (isCap > 0.5) {
+          menRise = pow(rFrac, 3.2) * uMeniscusHeight;
+        } else if (hFrac > 0.88) {
+          float mf = (hFrac - 0.88) / 0.12;
+          menRise = mf * mf * uMeniscusHeight;
+        }
+
+        float wave = 0.006 * sin(ang * 3.0 + 0.5) * mix(hFrac, rFrac, isCap);
+        float y = baseY + menRise + wave;
+        float yNorm = y / uCupHeight;
+        float edgeR = max(0.015, getInnerRadius(y) * getPolyScale(ang, yNorm) - 0.018);
+        float r = edgeR * rFrac;
+        vec3 p = vec3(cos(ang) * r, y, sin(ang) * r);
+
+        if (isCap > 0.5 && uPourRipple > 0.001) {
+          float dist = length(p.xz - uSplashCenter);
+          float ring = sin(dist * 24.0 - uTime * 11.5) * exp(-dist * 3.2);
+          p.y += ring * uPourRipple * 0.024 * (1.0 - rFrac * 0.4);
+        }
+
+        float tiltAngleX = uCupTilt.y * 0.42;
+        float tiltAngleZ = -uCupTilt.x * 0.42;
+        p.x += p.y * tiltAngleZ;
+        p.z += p.y * tiltAngleX;
+
+        float wWeight = smoothstep(0.08, 0.90, yNorm);
+        p.x += uWobble.x * wWeight * 0.125;
+        p.z += uWobble.y * wWeight * 0.125;
+        if (isCap > 0.5 || hFrac > 0.82) {
+          float menWeight = mix(smoothstep(0.82, 1.0, hFrac), 0.35 + 0.65 * rFrac, isCap);
+          p.y += dot(p.xz, uWobble) * 0.285 * menWeight;
+        }
+        p.y = min(p.y, uCupHeight - 0.015);
+        return p;
+      }
+
+      void main() {
+        vUv = uv;
+        vAngle = aAngle;
+        vLayerCoord = aIsCap > 0.5 ? 1.0 : aHeightFrac;
+        vMeniscus = aIsCap > 0.5 ? (0.35 + 0.65 * aRadialFrac) : smoothstep(0.85, 1.0, aHeightFrac);
+        vIsCap = aIsCap;
+        vRadialFrac = aRadialFrac;
+
+        vec3 p = evalLiquidPos(aAngle, aHeightFrac, aRadialFrac, aIsCap);
+        vec3 localN;
+        if (aIsCap > 0.5) {
+          float dr = 0.04;
+          float da = 0.06;
+          float rNext = min(1.0, aRadialFrac + dr);
+          float rPrev = max(0.0, aRadialFrac - dr);
+          vec3 dR = evalLiquidPos(aAngle, 1.0, rNext, 1.0) - evalLiquidPos(aAngle, 1.0, rPrev, 1.0);
+          float safeR = max(0.06, aRadialFrac);
+          vec3 dA = evalLiquidPos(aAngle + da, 1.0, safeR, 1.0) - evalLiquidPos(aAngle - da, 1.0, safeR, 1.0);
+          localN = normalize(cross(dA, dR));
+          if (localN.y < 0.0) localN = -localN;
+        } else {
+          float da = 0.05;
+          float dh = 0.04;
+          vec3 dA = evalLiquidPos(aAngle + da, aHeightFrac, 1.0, 0.0) - evalLiquidPos(aAngle - da, aHeightFrac, 1.0, 0.0);
+          vec3 dH = evalLiquidPos(aAngle, min(1.0, aHeightFrac + dh), 1.0, 0.0) - evalLiquidPos(aAngle, max(0.0, aHeightFrac - dh), 1.0, 0.0);
+          localN = normalize(cross(dH, dA));
+          vec2 radialOut = normalize(vec2(p.x, p.z) + vec2(1e-5));
+          if (dot(localN.xz, radialOut) < 0.0) localN = -localN;
+        }
+
+        vec4 world = modelMatrix * vec4(p, 1.0);
+        vWorldPos = world.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * localN);
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform sampler2D uRefractTex;
+      uniform vec2 uResolution;
+      uniform vec3 uLightDir;
+      uniform int uLayerCount;
+      uniform vec3 uLayerColors[${MAX_LAYERS}];
+      uniform vec3 uLayerAbsorbs[${MAX_LAYERS}];
+      uniform float uLayerTops[${MAX_LAYERS}];
+      uniform float uLayerCreams[${MAX_LAYERS}];
+
+      uniform float uTime;
+      uniform float uDiffusion;
+      uniform float uMixProgress;
+      uniform float uSwirlPhase;
+      uniform vec3 uBlendedColor;
+      uniform vec3 uBlendedAbsorb;
+      uniform float uBlendedCream;
+
+      in vec3 vWorldPos;
+      in vec3 vWorldNormal;
+      in vec2 vUv;
+      in float vAngle;
+      in float vLayerCoord;
+      in float vMeniscus;
+      in float vIsCap;
+      in float vRadialFrac;
+      out vec4 fragColor;
+
+      float ign(vec2 p) {
+        return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+      }
+
+      float hash31(vec3 p) {
+        p = fract(p * 0.1031);
+        p += dot(p, p.yzx + 33.33);
+        return fract((p.x + p.y) * p.z);
+      }
+
+      float noise3(vec3 x) {
+        vec3 i = floor(x);
+        vec3 f = fract(x);
+        f = f * f * (3.0 - 2.0 * f);
+        return mix(
+          mix(
+            mix(hash31(i + vec3(0, 0, 0)), hash31(i + vec3(1, 0, 0)), f.x),
+            mix(hash31(i + vec3(0, 1, 0)), hash31(i + vec3(1, 1, 0)), f.x),
+            f.y
+          ),
+          mix(
+            mix(hash31(i + vec3(0, 0, 1)), hash31(i + vec3(1, 0, 1)), f.x),
+            mix(hash31(i + vec3(0, 1, 1)), hash31(i + vec3(1, 1, 1)), f.x),
+            f.y
+          ),
+          f.z
+        );
+      }
+
+      float fbm3(vec3 p) {
+        float v = 0.0;
+        float a = 0.5;
+        for (int i = 0; i < 3; i++) {
+          v += a * noise3(p);
+          p = p * 2.03 + vec3(1.7, 9.2, 4.1);
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      vec3 sampleSoftRefract(vec2 baseUv, vec2 dir, float mip) {
+        vec2 texel = 1.0 / max(uResolution, vec2(1.0));
+        float angle = ign(gl_FragCoord.xy) * 6.2831853;
+        mat2 rot = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
+        float spread = 1.8 * exp2(mip * 0.55);
+
+        vec3 sum = textureLod(uRefractTex, clamp(baseUv, vec2(0.015), vec2(0.985)), mip).rgb * 0.32;
+        vec2 offsets[4] = vec2[4](
+          vec2(1.0, 0.0),
+          vec2(-1.0, 0.0),
+          vec2(0.0, 1.0),
+          vec2(0.0, -1.0)
+        );
+        for (int i = 0; i < 4; i++) {
+          vec2 o = rot * offsets[i] * texel * spread + dir * 0.15;
+          sum += textureLod(uRefractTex, clamp(baseUv + o, vec2(0.015), vec2(0.985)), mip).rgb * 0.17;
+        }
+        return sum;
+      }
+
+      void main() {
+        vec3 N = normalize(vWorldNormal);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 viewN = normalize((viewMatrix * vec4(N, 0.0)).xyz);
+
+        // Seamless cylindrical 3D coordinates (zero seam at angle 0 / 2pi)
+        float swirlTwist = vAngle + vLayerCoord * (1.5 + uMixProgress * 7.2) + uSwirlPhase;
+        float rad = mix(1.55, 0.45 + vRadialFrac * 1.15, vIsCap);
+        vec3 cyl = vec3(cos(swirlTwist) * rad, sin(swirlTwist) * rad, vLayerCoord * 3.1);
+
+        float drift = uTime * 0.14;
+        float q1 = fbm3(cyl + vec3(0.0, 0.0, -drift));
+        float q2 = fbm3(cyl * 1.72 + vec3(q1 * 1.45, -q1 * 1.25, drift * 0.7));
+        float plume = (q1 * 0.55 + q2 * 0.45) - 0.5;
+
+        // Organic watercolor bleeding coordinate across side walls and top surface
+        float warpAmp = 0.10 + uDiffusion * 0.30 + uMixProgress * 0.46;
+        float h;
+        if (vIsCap < 0.5) {
+          h = clamp(vLayerCoord + plume * warpAmp, 0.0, 1.0);
+        } else {
+          float topPull = (1.0 - vRadialFrac * 0.55) * (0.08 + uDiffusion * 0.26 + uMixProgress * 0.50);
+          h = clamp(1.0 - topPull + plume * (0.16 + uMixProgress * 0.44), 0.0, 1.0);
+        }
+
+        vec3 layerCol = uLayerColors[0];
+        vec3 layerAbs = uLayerAbsorbs[0];
+        float layerCream = uLayerCreams[0];
+        float blendW = 0.11 + uDiffusion * 0.50 + uMixProgress * 0.35;
+
+        for (int i = 1; i < ${MAX_LAYERS}; i++) {
+          if (i >= uLayerCount) break;
+          float boundary = uLayerTops[i - 1];
+          float m = smoothstep(boundary - blendW, boundary + blendW, h);
+          layerCol = mix(layerCol, uLayerColors[i], m);
+          layerAbs = mix(layerAbs, uLayerAbsorbs[i], m);
+          layerCream = mix(layerCream, uLayerCreams[i], m);
+        }
+
+        // Marbled mid-shake swirl wisps transitioning smoothly to full homogenized new color
+        if (uLayerCount >= 2 && uMixProgress > 0.001) {
+          float homo = smoothstep(0.36, 0.96, uMixProgress);
+          float wisp = sin(clamp(uMixProgress, 0.0, 1.0) * 3.1415926) * (q2 - 0.5) * 0.24;
+          layerCol = mix(layerCol, uBlendedColor, homo) + (uBlendedColor - layerCol) * wisp;
+          layerAbs = mix(layerAbs, uBlendedAbsorb, homo);
+          layerCream = mix(layerCream, uBlendedCream, homo);
+        }
+
+        // 1. Creamy / milky velvety path
+        float ndotl = dot(N, uLightDir);
+        float wrap = clamp((ndotl + 0.72) / 1.72, 0.0, 1.0);
+        float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2);
+        vec3 creamyCol = mix(layerAbs, layerCol * 1.06, wrap);
+        creamyCol += layerCol * (rim * 0.14 + vMeniscus * 0.05);
+
+        // 2. Crystal translucent jelly/tea/soda refraction path
+        vec2 screenUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
+        float edgeGuard = smoothstep(0.02, 0.25, abs(dot(N, V)));
+        vec2 refractShift = -viewN.xy * 0.028 * (0.45 + 0.55 * edgeGuard);
+        vec3 bg = sampleSoftRefract(screenUv + refractShift, refractShift, 1.25);
+
+        float pathLen = mix(0.38, 1.05, 1.0 - abs(dot(N, V)));
+        vec3 absorb = exp(-(vec3(1.0) - layerAbs) * pathLen * 0.75);
+        vec3 transmitted = bg * mix(vec3(1.0), layerCol * 1.15, 0.34) * mix(vec3(1.0), absorb, 0.36);
+
+        float wrapL = clamp(ndotl * 0.5 + 0.5, 0.0, 1.0);
+        float backScatter = pow(clamp(dot(V, -uLightDir), 0.0, 1.0), 2.5);
+        vec3 jellyGlow = layerCol * (0.74 + 0.34 * wrapL + 0.22 * backScatter);
+
+        float fresnel = pow(1.0 - abs(dot(N, V)), 2.8);
+        float topBias = smoothstep(0.65, 1.0, vLayerCoord) * 0.22 + vMeniscus * 0.16;
+        float tintMix = clamp(0.14 + topBias + fresnel * 0.20, 0.0, 0.62);
+        vec3 jellyCol = mix(transmitted, jellyGlow, tintMix);
+
+        float spec = pow(max(dot(reflect(-uLightDir, N), V), 0.0), 28.0);
+        jellyCol += vec3(0.95, 0.99, 0.96) * (spec * 0.17 + vMeniscus * 0.09 + fresnel * 0.08);
+
+        vec3 finalCol = mix(jellyCol, creamyCol, clamp(layerCream, 0.0, 1.0));
+        float alpha = mix(0.94, 1.0, smoothstep(0.65, 0.95, layerCream));
+
+        fragColor = vec4(finalCol, alpha);
+      }
+    `
+  });
+
+  const mesh = new THREE.Mesh(geometry, material);
+  mesh.name = 'LiquidVolume';
+  mesh.layers.set(2);
+
+  return {
+    mesh,
+    material,
+    syncFromDrinkState(drinkState, cavity, displacementBonus = 0) {
+      const payload = drinkState.getShaderLayers(displacementBonus);
+      const visible = payload.fillLevel >= 0.014 && payload.count > 0;
+      mesh.visible = visible;
+      if (!visible) return;
+
+      material.uniforms.uCupType.value = drinkState.cupType === 'deli' ? 1 : 0;
+      material.uniforms.uCupHeight.value = cavity.height;
+      material.uniforms.uFillLevel.value = payload.fillLevel;
+      material.uniforms.uLayerCount.value = payload.count;
+      material.uniforms.uLayerColors.value = payload.colors;
+      material.uniforms.uLayerAbsorbs.value = payload.absorbs;
+      material.uniforms.uLayerTops.value = payload.tops;
+      material.uniforms.uLayerCreams.value = payload.creams;
+      material.uniforms.uDiffusion.value = payload.diffusion;
+      material.uniforms.uMixProgress.value = payload.mixProgress;
+      material.uniforms.uSwirlPhase.value = payload.swirlPhase;
+      material.uniforms.uBlendedColor.value.copy(payload.blendedColor);
+      material.uniforms.uBlendedAbsorb.value.copy(payload.blendedAbsorb);
+      material.uniforms.uBlendedCream.value = payload.blendedCream;
+      material.uniforms.uPourRipple.value = drinkState.pourRipple;
+      material.uniforms.uSplashCenter.value.copy(drinkState.splashCenter);
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+    }
+  };
+}

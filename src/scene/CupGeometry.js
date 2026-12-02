@@ -1,0 +1,229 @@
+import * as THREE from 'three';
+
+function getPolygonFactor(angle, sides, roundness) {
+  if (!sides || sides <= 0) return 1.0;
+  const sector = (Math.PI * 2) / sides;
+  const halfSector = sector * 0.5;
+  const local = Math.abs((((angle % sector) + sector) % sector) - halfSector);
+  const poly = Math.cos(halfSector) / Math.max(0.45, Math.cos(local));
+  return THREE.MathUtils.lerp(poly, 1.0, roundness);
+}
+
+function createProfileSpec(cupType) {
+  if (cupType === 'deli') {
+    const height = 1.18;
+    const getInnerRadius = (y) => {
+      const t = THREE.MathUtils.clamp(y / height, 0, 1);
+      if (t < 0.08) {
+        const b = t / 0.08;
+        return 0.54 + 0.09 * Math.sin(b * Math.PI * 0.5);
+      }
+      const wall = (t - 0.08) / 0.92;
+      return THREE.MathUtils.lerp(0.63, 0.94, Math.pow(wall, 0.92));
+    };
+    const getPolygonScale = (angle, yNorm) => {
+      // Smooth cylindrical deli cup with ultra-gentle organic variation
+      return 1.0 + 0.008 * Math.cos(angle * 3.0 + yNorm);
+    };
+    return {
+      cupType,
+      height,
+      minY: 0.02,
+      maxY: height - 0.03,
+      outerRadiusTop: 1.03,
+      wallThickness: 0.022,
+      getInnerRadius,
+      getPolygonScale
+    };
+  }
+
+  // Flagship 'bulky' rounded-octagonal clear dessert cup
+  const height = 1.52;
+  const getInnerRadius = (y) => {
+    const t = THREE.MathUtils.clamp(y / height, 0, 1);
+    if (t < 0.09) {
+      const b = t / 0.09;
+      return 0.46 + 0.10 * Math.sin(b * Math.PI * 0.5);
+    }
+    const wall = (t - 0.09) / 0.91;
+    // Slight gentle flare at the upper third
+    return THREE.MathUtils.lerp(0.56, 0.87, Math.pow(wall, 0.94));
+  };
+
+  const getPolygonScale = (angle, yNorm = 0.5) => {
+    // Stronger rounded-octagon facets toward the upper rim & lid
+    const roundness = THREE.MathUtils.lerp(0.68, 0.44, THREE.MathUtils.clamp(yNorm, 0, 1));
+    return getPolygonFactor(angle + 0.22, 8, roundness);
+  };
+
+  return {
+    cupType: 'bulky',
+    height,
+    minY: 0.025,
+    maxY: height - 0.04,
+    outerRadiusTop: 1.06,
+    wallThickness: 0.024,
+    getInnerRadius,
+    getPolygonScale
+  };
+}
+
+function buildRevolvedGeometry({
+  radialSegments,
+  profilePoints,
+  getPolygonScale,
+  cupHeight
+}) {
+  const ringCount = profilePoints.length;
+  const cols = radialSegments + 1;
+  const positions = [];
+  const uvs = [];
+  const heightNorms = [];
+  const rimWeights = [];
+  const indices = [];
+
+  for (let i = 0; i < ringCount; i++) {
+    const pt = profilePoints[i];
+    const v = i / (ringCount - 1);
+    const yNorm = THREE.MathUtils.clamp(pt.y / cupHeight, 0, 1.2);
+    for (let j = 0; j <= radialSegments; j++) {
+      const u = j / radialSegments;
+      const angle = u * Math.PI * 2;
+      const polyScale = getPolygonScale(angle, yNorm);
+      const r = pt.r * polyScale;
+      const x = Math.cos(angle) * r;
+      const z = Math.sin(angle) * r;
+      positions.push(x, pt.y, z);
+      uvs.push(u, v);
+      heightNorms.push(yNorm);
+      rimWeights.push(pt.rimWeight ?? 0.0);
+    }
+  }
+
+  for (let i = 0; i < ringCount - 1; i++) {
+    for (let j = 0; j < radialSegments; j++) {
+      const a = i * cols + j;
+      const b = a + 1;
+      const c = (i + 1) * cols + j;
+      const d = c + 1;
+      indices.push(a, c, b);
+      indices.push(b, c, d);
+    }
+  }
+
+  const geom = new THREE.BufferGeometry();
+  geom.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geom.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geom.setAttribute('aHeightNorm', new THREE.Float32BufferAttribute(heightNorms, 1));
+  geom.setAttribute('aRimWeight', new THREE.Float32BufferAttribute(rimWeights, 1));
+  geom.setIndex(indices);
+  geom.computeVertexNormals();
+  return geom;
+}
+
+function generateCupBodyProfile(cavity) {
+  const points = [];
+  const h = cavity.height;
+  const steps = 40;
+
+  // Flat slightly recessed bottom disc up to fillet
+  points.push({ r: 0.001, y: 0.006, rimWeight: 0.0 });
+  points.push({ r: cavity.getInnerRadius(0.01) * 0.82, y: 0.006, rimWeight: 0.1 });
+
+  for (let i = 0; i <= steps; i++) {
+    const t = i / steps;
+    const y = t * h;
+    const r = cavity.getInnerRadius(y) + cavity.wallThickness;
+    const rimBoost = THREE.MathUtils.smoothstep(t, 0.86, 1.0) * 0.45;
+    points.push({ r, y, rimWeight: rimBoost });
+  }
+
+  // Wide faceted flange lip
+  const topR = cavity.getInnerRadius(h) + cavity.wallThickness;
+  if (cavity.cupType === 'bulky') {
+    points.push({ r: topR + 0.038, y: h + 0.010, rimWeight: 0.85 });
+    points.push({ r: topR + 0.086, y: h + 0.012, rimWeight: 1.0 });
+    points.push({ r: topR + 0.098, y: h - 0.004, rimWeight: 0.88 });
+    points.push({ r: topR + 0.082, y: h - 0.020, rimWeight: 0.6 });
+  } else {
+    points.push({ r: topR + 0.038, y: h + 0.010, rimWeight: 0.85 });
+    points.push({ r: topR + 0.062, y: h - 0.004, rimWeight: 0.95 });
+    points.push({ r: topR + 0.040, y: h - 0.020, rimWeight: 0.55 });
+  }
+
+  return points;
+}
+
+function generateLidCollarProfile(cavity) {
+  const h = cavity.height;
+  const topR = cavity.getInnerRadius(h) + cavity.wallThickness;
+
+  if (cavity.cupType === 'deli') {
+    return [
+      { r: topR + 0.072, y: h - 0.012, rimWeight: 0.55 },
+      { r: topR + 0.076, y: h + 0.036, rimWeight: 0.92 },
+      { r: topR + 0.036, y: h + 0.058, rimWeight: 1.0 },
+      { r: topR - 0.018, y: h + 0.062, rimWeight: 0.85 },
+      { r: topR - 0.048, y: h + 0.028, rimWeight: 0.72 },
+      { r: topR - 0.095, y: h + 0.018, rimWeight: 0.5 }
+    ];
+  }
+
+  // Stepped polygonal snap-on rim & inner lid shelf (delicate thin translucent edge rings)
+  return [
+    { r: topR + 0.102, y: h - 0.018, rimWeight: 0.62 },
+    { r: topR + 0.106, y: h + 0.032, rimWeight: 0.96 },
+    { r: topR + 0.070, y: h + 0.068, rimWeight: 1.0 },
+    { r: topR + 0.022, y: h + 0.080, rimWeight: 0.94 },
+    { r: topR + 0.008, y: h + 0.120, rimWeight: 1.0 },
+    { r: topR - 0.048, y: h + 0.132, rimWeight: 0.92 },
+    { r: topR - 0.086, y: h + 0.092, rimWeight: 0.85 },
+    { r: topR - 0.160, y: h + 0.082, rimWeight: 0.45 }
+  ];
+}
+
+export function createCupRig(cupType = 'bulky') {
+  const cavity = createProfileSpec(cupType);
+  const group = new THREE.Group();
+  group.name = `CupRig_${cupType}`;
+
+  const bodyGeometry = buildRevolvedGeometry({
+    radialSegments: 96,
+    profilePoints: generateCupBodyProfile(cavity),
+    getPolygonScale: cavity.getPolygonScale,
+    cupHeight: cavity.height
+  });
+
+  const lidGeometry = buildRevolvedGeometry({
+    radialSegments: 96,
+    profilePoints: generateLidCollarProfile(cavity),
+    getPolygonScale: cavity.getPolygonScale,
+    cupHeight: cavity.height
+  });
+
+  const cupBackMesh = new THREE.Mesh(bodyGeometry, new THREE.MeshBasicMaterial());
+  cupBackMesh.name = 'CupBack';
+  cupBackMesh.layers.set(1);
+
+  const cupFrontMesh = new THREE.Mesh(bodyGeometry, new THREE.MeshBasicMaterial());
+  cupFrontMesh.name = 'CupFront';
+  cupFrontMesh.layers.set(3);
+
+  const lidRimMesh = new THREE.Mesh(lidGeometry, new THREE.MeshBasicMaterial());
+  lidRimMesh.name = 'LidRim';
+  lidRimMesh.layers.set(3);
+
+  group.add(cupBackMesh, cupFrontMesh, lidRimMesh);
+
+  return {
+    group,
+    cupBackMesh,
+    cupFrontMesh,
+    lidRimMesh,
+    cavity,
+    dispose() {
+      bodyGeometry.dispose();
+      lidGeometry.dispose();
+    }
+  };
+}

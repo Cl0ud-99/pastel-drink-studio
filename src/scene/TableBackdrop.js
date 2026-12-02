@@ -1,0 +1,317 @@
+import * as THREE from 'three';
+import { pastelColor } from '../config/presets.js';
+
+export function createTableBackdrop(preset, cavity) {
+  const group = new THREE.Group();
+  group.name = 'TableBackdropGroup';
+
+  const geometry = new THREE.PlaneGeometry(180, 180, 1, 1);
+  geometry.rotateX(-Math.PI * 0.5);
+
+  const domeGeometry = new THREE.SphereGeometry(95, 32, 20);
+
+  const baseColor = pastelColor(preset.table.baseColor);
+  const deepColor = pastelColor(preset.table.deepColor);
+  const topMistColor = pastelColor(preset.table.topMistColor);
+  const baseShadowColor = pastelColor(preset.table.shadowColor);
+  const baseSunColor = pastelColor(preset.table.sunColor);
+  const baseCausticColor = pastelColor(preset.table.causticColor);
+  const targetShadowColor = baseShadowColor.clone();
+  const targetSunColor = baseSunColor.clone();
+  const targetCausticColor = baseCausticColor.clone();
+  const tmpColor = new THREE.Color();
+
+  const material = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    toneMapped: false,
+    uniforms: {
+      uBaseColor: { value: baseColor.clone() },
+      uDeepColor: { value: deepColor.clone() },
+      uSunColor: { value: baseSunColor.clone() },
+      uTopMistColor: { value: topMistColor.clone() },
+      uShadowColor: { value: baseShadowColor.clone() },
+      uCausticColor: { value: baseCausticColor.clone() },
+      uShadowStrength: { value: 0.72 },
+      uCausticStrength: { value: 0.46 },
+      uLightDir: { value: new THREE.Vector3(...preset.lightDir).normalize() },
+      uCupPos: { value: new THREE.Vector2(0, 0) },
+      uCupPos2: { value: new THREE.Vector2(99, 99) },
+      uCup2ShadowStrength: { value: 0.0 },
+      uCupRadiusBottom: { value: cavity.getInnerRadius(0.05) + 0.03 },
+      uCupRadiusTop: { value: cavity.getInnerRadius(cavity.height) + 0.14 },
+      uCupHeight: { value: cavity.height },
+      uTime: { value: 0 }
+    },
+    vertexShader: /* glsl */ `
+      out vec3 vWorldPos;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorldPos = world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uBaseColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uSunColor;
+      uniform vec3 uTopMistColor;
+      uniform vec3 uShadowColor;
+      uniform vec3 uCausticColor;
+      uniform float uShadowStrength;
+      uniform float uCausticStrength;
+      uniform vec3 uLightDir;
+      uniform vec2 uCupPos;
+      uniform vec2 uCupPos2;
+      uniform float uCup2ShadowStrength;
+      uniform float uCupRadiusBottom;
+      uniform float uCupRadiusTop;
+      uniform float uCupHeight;
+      uniform float uTime;
+
+      in vec3 vWorldPos;
+      out vec4 fragColor;
+
+      float hash21(vec2 p) {
+        p = fract(p * vec2(123.34, 456.21));
+        p += dot(p, p + 45.32);
+        return fract(p.x * p.y);
+      }
+
+      float noise(vec2 p) {
+        vec2 i = floor(p);
+        vec2 f = fract(p);
+        f = f * f * (3.0 - 2.0 * f);
+        float a = hash21(i);
+        float b = hash21(i + vec2(1.0, 0.0));
+        float c = hash21(i + vec2(0.0, 1.0));
+        float d = hash21(i + vec2(1.0, 1.0));
+        return mix(mix(a, b, f.x), mix(c, d, f.x), f.y);
+      }
+
+      float fbm(vec2 p) {
+        float v = 0.0;
+        float a = 0.5;
+        mat2 rot = mat2(0.8, 0.6, -0.6, 0.8);
+        for (int i = 0; i < 4; i++) {
+          v += a * noise(p);
+          p = rot * p * 2.02;
+          a *= 0.5;
+        }
+        return v;
+      }
+
+      void main() {
+        vec2 xz = vWorldPos.xz;
+
+        float washA = fbm(xz * 0.42 + vec2(2.3, -1.7));
+        float washB = fbm(xz * 0.85 + vec2(-3.1, 4.2));
+
+        vec3 col = mix(uDeepColor, uBaseColor, smoothstep(-1.4, 1.6, xz.x * 0.45 - xz.y * 0.45 + washA * 0.6));
+
+        float sunZone = smoothstep(-0.35, 2.05, xz.x * 0.76 - xz.y * 0.78 + (washA - 0.5) * 0.72);
+        col = mix(col, uSunColor, sunZone * 0.88);
+
+        float topMist = smoothstep(-1.95, -3.55, xz.y + (washB - 0.5) * 0.55);
+        col = mix(col, uTopMistColor, topMist * 0.46);
+
+        vec3 rayDir = normalize(uLightDir);
+        float shadow = 0.0;
+        float caustic = 0.0;
+        float contactDist = length(xz - uCupPos);
+
+        if (contactDist < 6.5) {
+          const int STEPS = 10;
+          for (int i = 1; i <= STEPS; i++) {
+            float s = float(i) / float(STEPS);
+            float h = s * uCupHeight * 1.25;
+            float tRay = h / max(0.25, rayDir.y);
+            vec2 sampleXZ = xz + rayDir.xz * tRay - uCupPos;
+            float rAtH = mix(uCupRadiusBottom, uCupRadiusTop, clamp(h / uCupHeight, 0.0, 1.0));
+            float d = length(sampleXZ) - rAtH;
+
+            float strokeBreakup = (fbm(sampleXZ * 3.8 + vec2(0.0, s * 2.0)) - 0.5) * 0.26;
+            float occ = 1.0 - smoothstep(-0.18, 0.46, d + strokeBreakup);
+            shadow = max(shadow, occ * mix(0.92, 0.45, s));
+
+            float core = exp(-pow((d + 0.12) * 3.0, 2.0));
+            caustic += core * 0.16 * (1.0 - s * 0.45);
+          }
+
+          float contact = 1.0 - smoothstep(uCupRadiusBottom * 0.72, uCupRadiusBottom + 0.24, contactDist);
+          shadow = max(shadow, contact * 0.62);
+
+          col = mix(col, uShadowColor, clamp(shadow * uShadowStrength, 0.0, 0.76));
+
+          float causticMask = smoothstep(0.14, 0.70, caustic) * shadow;
+          col = mix(col, uCausticColor, clamp(causticMask * uCausticStrength, 0.0, 0.55));
+        }
+
+        if (uCup2ShadowStrength > 0.01) {
+          float contact2 = length(xz - uCupPos2);
+          if (contact2 < 4.5) {
+            vec2 sample2 = xz + rayDir.xz * (uCupHeight * 0.35 / max(0.25, rayDir.y)) - uCupPos2;
+            float rAvg = mix(uCupRadiusBottom, uCupRadiusTop, 0.45);
+            float d2 = length(sample2) - rAvg;
+            float occ2 = 1.0 - smoothstep(-0.14, 0.48, d2);
+            float c2 = 1.0 - smoothstep(uCupRadiusBottom * 0.72, uCupRadiusBottom + 0.26, contact2);
+            float shadow2 = max(occ2 * 0.75, c2 * 0.55);
+            col = mix(col, uShadowColor, clamp(shadow2 * uCup2ShadowStrength, 0.0, 0.62));
+          }
+        }
+
+        col *= 0.985 + 0.03 * (washB - 0.5);
+
+        // Seamless distant blend into surrounding horizon dome
+        float farDist = length(xz);
+        float horizonFade = smoothstep(14.0, 56.0, farDist);
+        vec2 dirXZ = normalize(xz + vec2(1e-5));
+        float sunBias = smoothstep(-0.35, 0.85, dirXZ.x * 0.72 - dirXZ.y * 0.72);
+        vec3 horizonCol = mix(
+          mix(uBaseColor, uTopMistColor, 0.58),
+          mix(uSunColor, uTopMistColor, 0.42),
+          sunBias * 0.72
+        );
+        col = mix(col, horizonCol, horizonFade);
+
+        fragColor = vec4(col, 1.0);
+      }
+    `
+  });
+
+  const domeMaterial = new THREE.ShaderMaterial({
+    glslVersion: THREE.GLSL3,
+    toneMapped: false,
+    side: THREE.BackSide,
+    depthWrite: false,
+    uniforms: {
+      uBaseColor: { value: baseColor.clone() },
+      uDeepColor: { value: deepColor.clone() },
+      uSunColor: { value: baseSunColor.clone() },
+      uTopMistColor: { value: topMistColor.clone() }
+    },
+    vertexShader: /* glsl */ `
+      out vec3 vWorldPos;
+      void main() {
+        vec4 world = modelMatrix * vec4(position, 1.0);
+        vWorldPos = world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }
+    `,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uBaseColor;
+      uniform vec3 uDeepColor;
+      uniform vec3 uSunColor;
+      uniform vec3 uTopMistColor;
+
+      in vec3 vWorldPos;
+      out vec4 fragColor;
+
+      void main() {
+        vec3 d = normalize(vWorldPos);
+        vec2 dirXZ = normalize(d.xz + vec2(1e-5));
+        float sunBias = smoothstep(-0.35, 0.85, dirXZ.x * 0.72 - dirXZ.y * 0.72);
+        vec3 horizonCol = mix(
+          mix(uBaseColor, uTopMistColor, 0.58),
+          mix(uSunColor, uTopMistColor, 0.42),
+          sunBias * 0.72
+        );
+        vec3 zenithCol = mix(uTopMistColor, uSunColor, sunBias * 0.35);
+        float skyMix = smoothstep(0.0, 0.55, max(d.y, 0.0));
+        vec3 col = mix(horizonCol, zenithCol, skyMix);
+        fragColor = vec4(col, 1.0);
+      }
+    `
+  });
+
+  const tableMesh = new THREE.Mesh(geometry, material);
+  tableMesh.name = 'TableBackdrop';
+  tableMesh.layers.set(0);
+
+  const domeMesh = new THREE.Mesh(domeGeometry, domeMaterial);
+  domeMesh.name = 'StudioHorizonDome';
+  domeMesh.layers.set(0);
+
+  group.add(domeMesh, tableMesh);
+
+  return {
+    mesh: group,
+    material,
+    domeMaterial,
+    updateCupCavity(nextCavity) {
+      if (!nextCavity) return;
+      material.uniforms.uCupRadiusBottom.value = nextCavity.getInnerRadius(0.05) + 0.03;
+      material.uniforms.uCupRadiusTop.value = nextCavity.getInnerRadius(nextCavity.height) + 0.14;
+      material.uniforms.uCupHeight.value = nextCavity.height;
+    },
+    updatePreset(nextPreset, nextCavity) {
+      const nextBase = pastelColor(nextPreset.table.baseColor);
+      const nextDeep = pastelColor(nextPreset.table.deepColor);
+      const nextMist = pastelColor(nextPreset.table.topMistColor);
+
+      material.uniforms.uBaseColor.value.copy(nextBase);
+      material.uniforms.uDeepColor.value.copy(nextDeep);
+      material.uniforms.uTopMistColor.value.copy(nextMist);
+      domeMaterial.uniforms.uBaseColor.value.copy(nextBase);
+      domeMaterial.uniforms.uDeepColor.value.copy(nextDeep);
+      domeMaterial.uniforms.uTopMistColor.value.copy(nextMist);
+
+      baseSunColor.copy(pastelColor(nextPreset.table.sunColor));
+      baseShadowColor.copy(pastelColor(nextPreset.table.shadowColor));
+      baseCausticColor.copy(pastelColor(nextPreset.table.causticColor));
+      material.uniforms.uSunColor.value.copy(baseSunColor);
+      material.uniforms.uShadowColor.value.copy(baseShadowColor);
+      material.uniforms.uCausticColor.value.copy(baseCausticColor);
+      domeMaterial.uniforms.uSunColor.value.copy(baseSunColor);
+
+      material.uniforms.uLightDir.value.set(...nextPreset.lightDir).normalize();
+      this.updateCupCavity(nextCavity);
+    },
+    updateLiveDrinkMood(opticalSummary, dt, instant = false) {
+      const rate = instant ? 1.0 : 1 - Math.exp(-3.4 * Math.min(dt, 0.05));
+      if (!opticalSummary.hasLiquid) {
+        targetCausticColor.copy(pastelColor('#eef6f3'));
+        targetShadowColor.copy(baseShadowColor);
+        targetSunColor.copy(baseSunColor);
+        material.uniforms.uShadowStrength.value = THREE.MathUtils.lerp(
+          material.uniforms.uShadowStrength.value,
+          0.38,
+          rate
+        );
+        material.uniforms.uCausticStrength.value = THREE.MathUtils.lerp(
+          material.uniforms.uCausticStrength.value,
+          0.24,
+          rate
+        );
+      } else {
+        targetCausticColor.copy(pastelColor(opticalSummary.causticColor));
+        tmpColor.copy(pastelColor(opticalSummary.shadowTint));
+        targetShadowColor.copy(baseShadowColor).lerp(tmpColor, 0.45);
+        tmpColor.copy(pastelColor(opticalSummary.sunTint));
+        targetSunColor.copy(baseSunColor).lerp(tmpColor, 0.25);
+
+        const fillMod = 0.48 + 0.28 * opticalSummary.fillFrac;
+        material.uniforms.uShadowStrength.value = THREE.MathUtils.lerp(
+          material.uniforms.uShadowStrength.value,
+          fillMod,
+          rate
+        );
+        material.uniforms.uCausticStrength.value = THREE.MathUtils.lerp(
+          material.uniforms.uCausticStrength.value,
+          0.38 + 0.16 * opticalSummary.fillFrac,
+          rate
+        );
+      }
+
+      material.uniforms.uCausticColor.value.lerp(targetCausticColor, rate);
+      material.uniforms.uShadowColor.value.lerp(targetShadowColor, rate);
+      material.uniforms.uSunColor.value.lerp(targetSunColor, rate);
+      domeMaterial.uniforms.uSunColor.value.copy(material.uniforms.uSunColor.value);
+    },
+    dispose() {
+      geometry.dispose();
+      material.dispose();
+      domeGeometry.dispose();
+      domeMaterial.dispose();
+    }
+  };
+}
