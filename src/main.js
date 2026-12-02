@@ -116,14 +116,14 @@ function syncLayout() {
 
 new DebugPanel(debugPanelEl, stage);
 
-// Lazy Web Audio unlock on first pointer or keyboard gesture
+// Lazy Web Audio unlock on first pointer or keyboard gesture (capture phase ensures first click also plays SFX)
 const unlockAudioOnce = () => {
   stage.sound.unlock();
-  window.removeEventListener('pointerdown', unlockAudioOnce);
-  window.removeEventListener('keydown', unlockAudioOnce);
+  window.removeEventListener('pointerdown', unlockAudioOnce, { capture: true });
+  window.removeEventListener('keydown', unlockAudioOnce, { capture: true });
 };
-window.addEventListener('pointerdown', unlockAudioOnce, { passive: true });
-window.addEventListener('keydown', unlockAudioOnce, { passive: true });
+window.addEventListener('pointerdown', unlockAudioOnce, { capture: true, passive: true });
+window.addEventListener('keydown', unlockAudioOnce, { capture: true, passive: true });
 
 window.addEventListener('keydown', (e) => {
   if (e.target && ['INPUT', 'TEXTAREA'].includes(e.target.tagName)) return;

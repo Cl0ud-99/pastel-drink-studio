@@ -60,8 +60,8 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 0.72,
-      wallThickness: 0.024,
+      outerRadiusTop: 0.733,
+      wallThickness: 0.037,
       getInnerRadius,
       getPolygonScale
     };
@@ -94,8 +94,8 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 0.78,
-      wallThickness: 0.022,
+      outerRadiusTop: 0.792,
+      wallThickness: 0.034,
       getInnerRadius,
       getPolygonScale
     };
@@ -122,8 +122,8 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 1.08,
-      wallThickness: 0.022,
+      outerRadiusTop: 1.092,
+      wallThickness: 0.034,
       getInnerRadius,
       getPolygonScale
     };
@@ -155,8 +155,8 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 0.82,
-      wallThickness: 0.024,
+      outerRadiusTop: 0.833,
+      wallThickness: 0.037,
       getInnerRadius,
       getPolygonScale
     };
@@ -186,8 +186,8 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 1.02,
-      wallThickness: 0.022,
+      outerRadiusTop: 1.032,
+      wallThickness: 0.034,
       getInnerRadius,
       getPolygonScale
     };
@@ -212,8 +212,8 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 0.86,
-      wallThickness: 0.024,
+      outerRadiusTop: 0.873,
+      wallThickness: 0.037,
       getInnerRadius,
       getPolygonScale
     };
@@ -239,8 +239,8 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 1.24,
-      wallThickness: 0.022,
+      outerRadiusTop: 1.252,
+      wallThickness: 0.034,
       getInnerRadius,
       getPolygonScale
     };
@@ -344,22 +344,22 @@ function generateCupBodyProfile(cavity) {
     // Flared crystal foot ring tapering cleanly into lower stem waist
     points.push({ r: 0.49, y: 0.006, rimWeight: 0.38 });
     points.push({ r: 0.50, y: 0.018, rimWeight: 0.52 });
-    points.push({ r: 0.38, y: 0.052, rimWeight: 0.16 });
+    points.push({ r: 0.392, y: 0.052, rimWeight: 0.16 });
     startStep = 2;
   } else if (cavity.cupType === 'coupe') {
     points.push({ r: 0.56, y: 0.006, rimWeight: 0.38 });
     points.push({ r: 0.58, y: 0.018, rimWeight: 0.52 });
-    points.push({ r: 0.43, y: 0.056, rimWeight: 0.18 });
+    points.push({ r: 0.442, y: 0.056, rimWeight: 0.18 });
     startStep = 2;
   } else if (cavity.cupType === 'goblet') {
     points.push({ r: 0.58, y: 0.006, rimWeight: 0.38 });
     points.push({ r: 0.60, y: 0.020, rimWeight: 0.52 });
-    points.push({ r: 0.45, y: 0.062, rimWeight: 0.18 });
+    points.push({ r: 0.462, y: 0.062, rimWeight: 0.18 });
     startStep = 2;
   } else if (cavity.cupType === 'chalice') {
     points.push({ r: 0.58, y: 0.006, rimWeight: 0.38 });
     points.push({ r: 0.60, y: 0.022, rimWeight: 0.52 });
-    points.push({ r: 0.39, y: 0.068, rimWeight: 0.18 });
+    points.push({ r: 0.402, y: 0.068, rimWeight: 0.18 });
     startStep = 2;
   }
 
@@ -379,25 +379,25 @@ function generateCupBodyProfile(cavity) {
     points.push({ r: topR + 0.098, y: h - 0.004, rimWeight: 0.88 });
     points.push({ r: topR + 0.082, y: h - 0.020, rimWeight: 0.6 });
   } else if (cavity.cupType === 'tulip') {
-    points.push({ r: topR + 0.018, y: h + 0.012, rimWeight: 0.95 });
-    points.push({ r: topR + 0.024, y: h + 0.002, rimWeight: 1.0 });
-    points.push({ r: topR + 0.010, y: h - 0.010, rimWeight: 0.65 });
+    points.push({ r: topR + 0.024, y: h + 0.015, rimWeight: 0.95 });
+    points.push({ r: topR + 0.032, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.014, y: h - 0.013, rimWeight: 0.65 });
   } else if (cavity.cupType === 'coupe') {
-    points.push({ r: topR + 0.022, y: h + 0.012, rimWeight: 0.95 });
-    points.push({ r: topR + 0.028, y: h + 0.002, rimWeight: 1.0 });
-    points.push({ r: topR + 0.012, y: h - 0.010, rimWeight: 0.65 });
+    points.push({ r: topR + 0.029, y: h + 0.015, rimWeight: 0.95 });
+    points.push({ r: topR + 0.036, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.016, y: h - 0.013, rimWeight: 0.65 });
   } else if (cavity.cupType === 'ribbed') {
-    points.push({ r: topR + 0.020, y: h + 0.012, rimWeight: 0.94 });
-    points.push({ r: topR + 0.026, y: h + 0.002, rimWeight: 1.0 });
-    points.push({ r: topR + 0.012, y: h - 0.012, rimWeight: 0.64 });
+    points.push({ r: topR + 0.026, y: h + 0.015, rimWeight: 0.94 });
+    points.push({ r: topR + 0.034, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.016, y: h - 0.015, rimWeight: 0.64 });
   } else if (['goblet', 'bubble', 'chalice'].includes(cavity.cupType)) {
-    points.push({ r: topR + 0.024, y: h + 0.012, rimWeight: 0.95 });
-    points.push({ r: topR + 0.030, y: h + 0.002, rimWeight: 1.0 });
-    points.push({ r: topR + 0.014, y: h - 0.010, rimWeight: 0.65 });
+    points.push({ r: topR + 0.031, y: h + 0.015, rimWeight: 0.95 });
+    points.push({ r: topR + 0.039, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.018, y: h - 0.013, rimWeight: 0.65 });
   } else if (cavity.cupType === 'jar') {
-    points.push({ r: topR + 0.032, y: h + 0.014, rimWeight: 0.92 });
-    points.push({ r: topR + 0.042, y: h - 0.004, rimWeight: 1.0 });
-    points.push({ r: topR + 0.022, y: h - 0.022, rimWeight: 0.62 });
+    points.push({ r: topR + 0.042, y: h + 0.018, rimWeight: 0.92 });
+    points.push({ r: topR + 0.055, y: h - 0.005, rimWeight: 1.0 });
+    points.push({ r: topR + 0.029, y: h - 0.028, rimWeight: 0.62 });
   } else {
     points.push({ r: topR + 0.038, y: h + 0.010, rimWeight: 0.85 });
     points.push({ r: topR + 0.062, y: h - 0.004, rimWeight: 0.95 });
@@ -414,22 +414,22 @@ function generateLidCollarProfile(cavity) {
   if (cavity.cupType === 'jar') {
     // Thick rounded glass jar mouth collar
     return [
-      { r: topR + 0.044, y: h - 0.018, rimWeight: 0.64 },
-      { r: topR + 0.046, y: h + 0.018, rimWeight: 0.95 },
-      { r: topR + 0.022, y: h + 0.038, rimWeight: 1.0 },
-      { r: topR - 0.010, y: h + 0.036, rimWeight: 0.88 },
-      { r: topR - 0.026, y: h + 0.010, rimWeight: 0.58 }
+      { r: topR + 0.057, y: h - 0.022, rimWeight: 0.64 },
+      { r: topR + 0.060, y: h + 0.022, rimWeight: 0.95 },
+      { r: topR + 0.029, y: h + 0.048, rimWeight: 1.0 },
+      { r: topR - 0.013, y: h + 0.045, rimWeight: 0.88 },
+      { r: topR - 0.034, y: h + 0.013, rimWeight: 0.58 }
     ];
   }
 
   if (['tulip', 'coupe', 'ribbed', 'goblet', 'bubble', 'chalice'].includes(cavity.cupType)) {
-    // Delicate slender rolled crystal rim (no snap-on lid)
+    // Rich rolled crystal rim (no snap-on lid)
     return [
-      { r: topR + 0.024, y: h - 0.008, rimWeight: 0.65 },
-      { r: topR + 0.026, y: h + 0.012, rimWeight: 0.96 },
-      { r: topR + 0.014, y: h + 0.024, rimWeight: 1.0 },
-      { r: topR - 0.002, y: h + 0.022, rimWeight: 0.88 },
-      { r: topR - 0.014, y: h + 0.006, rimWeight: 0.55 }
+      { r: topR + 0.032, y: h - 0.010, rimWeight: 0.65 },
+      { r: topR + 0.034, y: h + 0.016, rimWeight: 0.96 },
+      { r: topR + 0.018, y: h + 0.031, rimWeight: 1.0 },
+      { r: topR - 0.004, y: h + 0.028, rimWeight: 0.88 },
+      { r: topR - 0.022, y: h + 0.008, rimWeight: 0.55 }
     ];
   }
 

@@ -284,7 +284,7 @@ export function createMultiLayerLiquidVolume(preset) {
       }
 
       vec3 evalLiquidPos(float ang, float hFrac, float rFrac, float isCap) {
-        float minY = 0.024 * uCupHeight;
+        float minY = (uCupType >= 2 ? 0.036 : 0.024) * uCupHeight;
         float maxY = max(minY + 0.025, uFillLevel * uCupHeight);
         float baseY = mix(minY, maxY, hFrac);
 

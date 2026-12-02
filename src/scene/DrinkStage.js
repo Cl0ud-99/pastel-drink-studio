@@ -1142,6 +1142,9 @@ export class DrinkStage {
       if (this.wobble.isDraggingCup || motionSpeed > 0.72) {
         this.drinkState.addMotionMixing(motionSpeed, dt);
       }
+      if (this.wobble.isDraggingCup && motionSpeed > 2.2) {
+        this.sound.playShake();
+      }
 
       const { optical, dispBonus, effectiveFill, shaderFill, waterSurfaceY } = this._computeSurfaceState();
 
