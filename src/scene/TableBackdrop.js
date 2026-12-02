@@ -40,6 +40,12 @@ export function createTableBackdrop(preset, cavity) {
       uCupPos: { value: new THREE.Vector2(0, 0) },
       uCupPos2: { value: new THREE.Vector2(99, 99) },
       uCup2ShadowStrength: { value: 0.0 },
+      uCup2CausticStrength: { value: 0.0 },
+      uCup2ShadowColor: { value: baseShadowColor.clone() },
+      uCup2CausticColor: { value: baseCausticColor.clone() },
+      uCup2RadiusBottom: { value: cavity.getInnerRadius(0.05) + 0.03 },
+      uCup2RadiusTop: { value: cavity.getInnerRadius(cavity.height) + 0.14 },
+      uCup2Height: { value: cavity.height },
       uCupRadiusBottom: { value: cavity.getInnerRadius(0.05) + 0.03 },
       uCupRadiusTop: { value: cavity.getInnerRadius(cavity.height) + 0.14 },
       uCupHeight: { value: cavity.height },
@@ -66,6 +72,12 @@ export function createTableBackdrop(preset, cavity) {
       uniform vec2 uCupPos;
       uniform vec2 uCupPos2;
       uniform float uCup2ShadowStrength;
+      uniform float uCup2CausticStrength;
+      uniform vec3 uCup2ShadowColor;
+      uniform vec3 uCup2CausticColor;
+      uniform float uCup2RadiusBottom;
+      uniform float uCup2RadiusTop;
+      uniform float uCup2Height;
       uniform float uCupRadiusBottom;
       uniform float uCupRadiusTop;
       uniform float uCupHeight;
@@ -103,6 +115,44 @@ export function createTableBackdrop(preset, cavity) {
         return v;
       }
 
+      void evalCupShadowCaustic(
+        vec2 xz,
+        vec2 cupPos,
+        float rBottom,
+        float rTop,
+        float cupH,
+        vec3 rayDir,
+        out float outShadow,
+        out float outCaustic
+      ) {
+        outShadow = 0.0;
+        outCaustic = 0.0;
+        float contactDist = length(xz - cupPos);
+        if (contactDist >= 6.5) return;
+
+        const int STEPS = 10;
+        float safeCupH = max(cupH, 0.01);
+        for (int i = 1; i <= STEPS; i++) {
+          float s = float(i) / float(STEPS);
+          float h = s * safeCupH * 1.25;
+          float tRay = h / max(0.25, rayDir.y);
+          vec2 sampleXZ = xz + rayDir.xz * tRay - cupPos;
+          float rAtH = mix(rBottom, rTop, clamp(h / safeCupH, 0.0, 1.0));
+          float d = length(sampleXZ) - rAtH;
+
+          float strokeBreakup = (fbm(sampleXZ * 3.8 + vec2(0.0, s * 2.0)) - 0.5) * 0.26;
+          float occ = 1.0 - smoothstep(-0.18, 0.46, d + strokeBreakup);
+          outShadow = max(outShadow, occ * mix(0.92, 0.45, s));
+
+          float k = (d + 0.12) * 3.0;
+          float core = exp(-(k * k));
+          outCaustic += core * 0.16 * (1.0 - s * 0.45);
+        }
+
+        float contact = 1.0 - smoothstep(rBottom * 0.72, rBottom + 0.24, contactDist);
+        outShadow = max(outShadow, contact * 0.62);
+      }
+
       void main() {
         vec2 xz = vWorldPos.xz;
 
@@ -118,48 +168,41 @@ export function createTableBackdrop(preset, cavity) {
         col = mix(col, uTopMistColor, topMist * 0.46);
 
         vec3 rayDir = normalize(uLightDir);
-        float shadow = 0.0;
-        float caustic = 0.0;
-        float contactDist = length(xz - uCupPos);
+        float shadow1, caustic1;
+        evalCupShadowCaustic(xz, uCupPos, uCupRadiusBottom, uCupRadiusTop, uCupHeight, rayDir, shadow1, caustic1);
+        float s1 = clamp(shadow1 * uShadowStrength, 0.0, 0.76);
+        float c1 = clamp(smoothstep(0.14, 0.70, caustic1) * shadow1 * uCausticStrength, 0.0, 0.55);
 
-        if (contactDist < 6.5) {
-          const int STEPS = 10;
-          for (int i = 1; i <= STEPS; i++) {
-            float s = float(i) / float(STEPS);
-            float h = s * uCupHeight * 1.25;
-            float tRay = h / max(0.25, rayDir.y);
-            vec2 sampleXZ = xz + rayDir.xz * tRay - uCupPos;
-            float rAtH = mix(uCupRadiusBottom, uCupRadiusTop, clamp(h / uCupHeight, 0.0, 1.0));
-            float d = length(sampleXZ) - rAtH;
-
-            float strokeBreakup = (fbm(sampleXZ * 3.8 + vec2(0.0, s * 2.0)) - 0.5) * 0.26;
-            float occ = 1.0 - smoothstep(-0.18, 0.46, d + strokeBreakup);
-            shadow = max(shadow, occ * mix(0.92, 0.45, s));
-
-            float core = exp(-pow((d + 0.12) * 3.0, 2.0));
-            caustic += core * 0.16 * (1.0 - s * 0.45);
-          }
-
-          float contact = 1.0 - smoothstep(uCupRadiusBottom * 0.72, uCupRadiusBottom + 0.24, contactDist);
-          shadow = max(shadow, contact * 0.62);
-
-          col = mix(col, uShadowColor, clamp(shadow * uShadowStrength, 0.0, 0.76));
-
-          float causticMask = smoothstep(0.14, 0.70, caustic) * shadow;
-          col = mix(col, uCausticColor, clamp(causticMask * uCausticStrength, 0.0, 0.55));
+        float s2 = 0.0;
+        float c2 = 0.0;
+        if (uCup2ShadowStrength > 0.004 || uCup2CausticStrength > 0.004) {
+          float shadow2, caustic2;
+          evalCupShadowCaustic(
+            xz,
+            uCupPos2,
+            uCup2RadiusBottom,
+            uCup2RadiusTop,
+            uCup2Height,
+            rayDir,
+            shadow2,
+            caustic2
+          );
+          s2 = clamp(shadow2 * uCup2ShadowStrength, 0.0, 0.76);
+          c2 = clamp(smoothstep(0.14, 0.70, caustic2) * shadow2 * uCup2CausticStrength, 0.0, 0.55);
         }
 
-        if (uCup2ShadowStrength > 0.01) {
-          float contact2 = length(xz - uCupPos2);
-          if (contact2 < 4.5) {
-            vec2 sample2 = xz + rayDir.xz * (uCupHeight * 0.35 / max(0.25, rayDir.y)) - uCupPos2;
-            float rAvg = mix(uCupRadiusBottom, uCupRadiusTop, 0.45);
-            float d2 = length(sample2) - rAvg;
-            float occ2 = 1.0 - smoothstep(-0.14, 0.48, d2);
-            float c2 = 1.0 - smoothstep(uCupRadiusBottom * 0.72, uCupRadiusBottom + 0.26, contact2);
-            float shadow2 = max(occ2 * 0.75, c2 * 0.55);
-            col = mix(col, uShadowColor, clamp(shadow2 * uCup2ShadowStrength, 0.0, 0.62));
-          }
+        float sSum = s1 + s2;
+        if (sSum > 0.001) {
+          vec3 combinedShadowCol = mix(uShadowColor, uCup2ShadowColor, s2 / sSum);
+          float sTotal = clamp(max(s1, s2) + min(s1, s2) * 0.22, 0.0, 0.78);
+          col = mix(col, combinedShadowCol, sTotal);
+        }
+
+        float cSum = c1 + c2;
+        if (cSum > 0.001) {
+          vec3 combinedCausticCol = mix(uCausticColor, uCup2CausticColor, c2 / cSum);
+          float cTotal = clamp(max(c1, c2) + min(c1, c2) * 0.18, 0.0, 0.58);
+          col = mix(col, combinedCausticCol, cTotal);
         }
 
         col *= 0.985 + 0.03 * (washB - 0.5);
@@ -245,6 +288,39 @@ export function createTableBackdrop(preset, cavity) {
       material.uniforms.uCupRadiusBottom.value = nextCavity.getInnerRadius(0.05) + 0.03;
       material.uniforms.uCupRadiusTop.value = nextCavity.getInnerRadius(nextCavity.height) + 0.14;
       material.uniforms.uCupHeight.value = nextCavity.height;
+    },
+    setOutgoingShadow({
+      x,
+      z,
+      radiusBottom,
+      radiusTop,
+      height,
+      shadowStrength,
+      causticStrength,
+      shadowColor,
+      causticColor
+    }) {
+      const u = material.uniforms;
+      u.uCupPos2.value.set(x, z);
+      u.uCup2RadiusBottom.value = radiusBottom;
+      u.uCup2RadiusTop.value = radiusTop;
+      u.uCup2Height.value = height;
+      u.uCup2ShadowStrength.value = shadowStrength;
+      u.uCup2CausticStrength.value = causticStrength;
+      if (shadowColor) u.uCup2ShadowColor.value.copy(shadowColor);
+      if (causticColor) u.uCup2CausticColor.value.copy(causticColor);
+    },
+    updateOutgoingShadow(x, z, shadowStrength, causticStrength) {
+      const u = material.uniforms;
+      u.uCupPos2.value.set(x, z);
+      u.uCup2ShadowStrength.value = shadowStrength;
+      u.uCup2CausticStrength.value = causticStrength;
+    },
+    clearOutgoingShadow() {
+      const u = material.uniforms;
+      u.uCup2ShadowStrength.value = 0.0;
+      u.uCup2CausticStrength.value = 0.0;
+      u.uCupPos2.value.set(99, 99);
     },
     updatePreset(nextPreset, nextCavity, instant = true) {
       targetBaseColor.copy(pastelColor(nextPreset.table.baseColor));

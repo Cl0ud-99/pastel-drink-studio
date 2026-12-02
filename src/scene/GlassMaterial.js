@@ -34,7 +34,7 @@ const SHARED_WOBBLE_VERT = /* glsl */ `
 export function createCupBackMaterial(preset) {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
-    customProgramCacheKey: () => 'atelier_cup_back_v1',
+    customProgramCacheKey: () => 'atelier_cup_back_v2',
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -44,6 +44,7 @@ export function createCupBackMaterial(preset) {
       uGlassTint: { value: pastelColor(preset.glass.tint) },
       uRimColor: { value: pastelColor(preset.glass.rimHighlight) },
       uLightDir: { value: new THREE.Vector3(...preset.lightDir).normalize() },
+      uGlassWeight: { value: 1.0 },
       uWobble: { value: new THREE.Vector2() },
       uCupTilt: { value: new THREE.Vector2() },
       uTime: { value: 0 }
@@ -65,6 +66,7 @@ export function createCupBackMaterial(preset) {
       uniform vec3 uGlassTint;
       uniform vec3 uRimColor;
       uniform vec3 uLightDir;
+      uniform float uGlassWeight;
       in vec3 vWorldPos;
       in vec3 vWorldNormal;
       in vec2 vUv;
@@ -79,9 +81,10 @@ export function createCupBackMaterial(preset) {
         float ndotv = abs(dot(-N, V));
         float fresnel = pow(1.0 - ndotv, 2.3);
         float streak = 0.5 + 0.5 * sin(vUv.x * 62.83 + vHeightNorm * 2.0);
-        float alpha = mix(0.06, 0.24, fresnel) + vRimWeight * 0.11 + streak * 0.025;
+        float wDelta = uGlassWeight - 1.0;
+        float alpha = mix(0.06, 0.24, fresnel) * (1.0 + wDelta * 0.36) + vRimWeight * (0.11 + wDelta * 0.045) + streak * 0.025;
         vec3 col = mix(uGlassTint, uRimColor, clamp(fresnel * 0.8 + vRimWeight * 0.45, 0.0, 1.0));
-        fragColor = vec4(col, clamp(alpha, 0.0, 0.36));
+        fragColor = vec4(col, clamp(alpha, 0.0, clamp(0.36 + wDelta * 0.10, 0.28, 0.44)));
       }
     `
   });
@@ -223,7 +226,7 @@ export function createLiquidMaterial(preset) {
 export function createCupFrontMaterial(preset, doubleSided = false) {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
-    customProgramCacheKey: () => (doubleSided ? 'atelier_cup_front_ds_v1' : 'atelier_cup_front_fs_v1'),
+    customProgramCacheKey: () => (doubleSided ? 'atelier_cup_front_ds_v2' : 'atelier_cup_front_fs_v2'),
     transparent: true,
     depthWrite: true,
     depthTest: true,
@@ -237,6 +240,7 @@ export function createCupFrontMaterial(preset, doubleSided = false) {
       uLightDir: { value: new THREE.Vector3(...preset.lightDir).normalize() },
       uIorOffset: { value: preset.glass.iorOffset },
       uBlurMip: { value: preset.glass.blurMip },
+      uGlassWeight: { value: 1.0 },
       uWobble: { value: new THREE.Vector2() },
       uCupTilt: { value: new THREE.Vector2() },
       uTime: { value: 0 }
@@ -262,6 +266,7 @@ export function createCupFrontMaterial(preset, doubleSided = false) {
       uniform vec3 uLightDir;
       uniform float uIorOffset;
       uniform float uBlurMip;
+      uniform float uGlassWeight;
 
       in vec3 vWorldPos;
       in vec3 vWorldNormal;
@@ -328,26 +333,41 @@ export function createCupFrontMaterial(preset, doubleSided = false) {
         // Vertical plastic molding sheen
         float streak = pow(0.5 + 0.5 * sin(vUv.x * 50.26 + 0.8), 3.0) * (1.0 - vRimWeight * 0.6);
 
-        float rimGlow = clamp(fresnel * 0.55 + vRimWeight * (0.24 + 0.48 * fresnel), 0.0, 0.84);
-        vec3 col = mix(refracted * mix(vec3(1.0), uGlassTint, 0.16), uRimColor, rimGlow * 0.72);
-        col += uRimColor * (spec1 * 0.28 + spec2 * 0.16 + streak * 0.04);
+        float wDelta = uGlassWeight - 1.0;
+        float rimGlow = clamp(
+          fresnel * (0.55 + wDelta * 0.24) + vRimWeight * (0.24 + 0.48 * fresnel) * (1.0 + wDelta * 0.22),
+          0.0,
+          clamp(0.84 + wDelta * 0.08, 0.74, 0.90)
+        );
+        vec3 col = mix(
+          refracted * mix(vec3(1.0), uGlassTint, clamp(0.16 + wDelta * 0.08, 0.08, 0.26)),
+          uRimColor,
+          rimGlow * 0.72
+        );
+        col += uRimColor * (spec1 * (0.28 + wDelta * 0.08) + spec2 * 0.16 + streak * 0.04);
 
-        // Keep plastic wall crystal-clear while preserving crisp hand-drawn white lid & rim strokes
-        float alpha = clamp(0.10 + fresnel * 0.68 + vRimWeight * 0.44 + spec1 * 0.25, 0.10, 0.94);
+        // Keep thin cups airy & crisp while heavier thick vessels gather stronger rim presence
+        float alpha = clamp(
+          (0.10 + wDelta * 0.04) + fresnel * (0.68 + wDelta * 0.18) + vRimWeight * (0.44 + wDelta * 0.12) + spec1 * 0.25,
+          0.07,
+          0.95
+        );
         fragColor = vec4(col, alpha);
       }
     `
   });
 }
 
-export function syncGlassMaterialFromPreset(mat, preset, isFront = false) {
+export function syncGlassMaterialFromPreset(mat, preset, isFront = false, cavity = null) {
   if (!mat || !preset) return;
   const u = mat.uniforms;
+  const weight = cavity?.wallOpticalWeight ?? 1.0;
   u.uGlassTint.value.setStyle(preset.glass.tint, THREE.LinearSRGBColorSpace);
   u.uRimColor.value.setStyle(preset.glass.rimHighlight, THREE.LinearSRGBColorSpace);
   u.uLightDir.value.set(...preset.lightDir).normalize();
+  u.uGlassWeight.value = weight;
   if (isFront) {
-    u.uIorOffset.value = preset.glass.iorOffset;
+    u.uIorOffset.value = preset.glass.iorOffset * THREE.MathUtils.clamp(weight, 0.65, 1.55);
     u.uBlurMip.value = preset.glass.blurMip;
   }
 }
@@ -359,6 +379,7 @@ export function copyGlassUniforms(srcMat, dstMat, isFront = false) {
   d.uGlassTint.value.copy(s.uGlassTint.value);
   d.uRimColor.value.copy(s.uRimColor.value);
   d.uLightDir.value.copy(s.uLightDir.value);
+  d.uGlassWeight.value = s.uGlassWeight.value;
   d.uWobble.value.copy(s.uWobble.value);
   d.uCupTilt.value.copy(s.uCupTilt.value);
   d.uTime.value = s.uTime.value;

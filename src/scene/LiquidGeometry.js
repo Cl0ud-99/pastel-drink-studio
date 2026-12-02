@@ -85,6 +85,7 @@ function cupTypeToIndex(ct) {
   if (ct === 'goblet') return 6;
   if (ct === 'bubble') return 7;
   if (ct === 'chalice') return 8;
+  if (ct === 'square') return 9;
   return 0;
 }
 
@@ -98,7 +99,7 @@ export function createMultiLayerLiquidVolume(preset) {
 
   const material = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
-    customProgramCacheKey: () => 'atelier_liquid_vol_v2',
+    customProgramCacheKey: () => 'atelier_liquid_vol_v4',
     transparent: true,
     depthWrite: true,
     depthTest: true,
@@ -110,7 +111,7 @@ export function createMultiLayerLiquidVolume(preset) {
       uLightDir: { value: new THREE.Vector3(...preset.lightDir).normalize() },
       uCupType: { value: cupTypeToIndex(preset.cupType) },
       uCupHeight: { value: preset.cupType === 'deli' ? 1.18 : 1.52 },
-      uFillLevel: { value: 0.82 },
+      uFillLevel: { value: 0.65 },
       uMeniscusHeight: { value: 0.048 },
       uWobble: { value: new THREE.Vector2() },
       uCupTilt: { value: new THREE.Vector2() },
@@ -167,6 +168,13 @@ export function createMultiLayerLiquidVolume(preset) {
 
       float getInnerRadius(float y) {
         float t = clamp(y / uCupHeight, 0.0, 1.0);
+        if (uCupType == 9) {
+          if (t < 0.09) {
+            return 0.62 + 0.14 * sin((t / 0.09) * 1.5707963);
+          }
+          float w = (t - 0.09) / 0.91;
+          return mix(0.76, 0.85, pow(max(w, 1e-4), 0.95));
+        }
         if (uCupType == 8) {
           if (t < 0.14) {
             return 0.36 + 0.08 * sin((t / 0.14) * 1.5707963);
@@ -246,6 +254,10 @@ export function createMultiLayerLiquidVolume(preset) {
       }
 
       float getPolyScale(float angle, float yNorm) {
+        if (uCupType == 9) {
+          float roundness = mix(0.42, 0.24, clamp(yNorm, 0.0, 1.0));
+          return getPolygonFactor(angle + 0.52, 4.0, roundness);
+        }
         if (uCupType == 8) {
           float yn = clamp(yNorm, 0.0, 1.0);
           float petalMask = smoothstep(0.20, 0.95, yn);
@@ -283,8 +295,32 @@ export function createMultiLayerLiquidVolume(preset) {
         return getPolygonFactor(angle + 0.22, 8.0, roundness);
       }
 
+      float getBaseFrac() {
+        if (uCupType == 9) return 0.064;
+        if (uCupType == 3) return 0.076;
+        if (uCupType == 5) return 0.072;
+        if (uCupType == 6) return 0.048;
+        if (uCupType == 7) return 0.038;
+        if (uCupType == 2) return 0.028;
+        if (uCupType == 8) return 0.024;
+        if (uCupType == 4) return 0.022;
+        return 0.024;
+      }
+
+      float getWallInset() {
+        if (uCupType == 9) return 0.020;
+        if (uCupType == 3) return 0.024;
+        if (uCupType == 5) return 0.022;
+        if (uCupType == 6) return 0.019;
+        if (uCupType == 7) return 0.018;
+        if (uCupType == 2) return 0.015;
+        if (uCupType == 8) return 0.013;
+        if (uCupType == 4) return 0.012;
+        return 0.018;
+      }
+
       vec3 evalLiquidPos(float ang, float hFrac, float rFrac, float isCap) {
-        float minY = (uCupType >= 2 ? 0.036 : 0.024) * uCupHeight;
+        float minY = getBaseFrac() * uCupHeight;
         float maxY = max(minY + 0.025, uFillLevel * uCupHeight);
         float baseY = mix(minY, maxY, hFrac);
 
@@ -299,7 +335,7 @@ export function createMultiLayerLiquidVolume(preset) {
         float wave = 0.006 * sin(ang * 3.0 + 0.5) * mix(hFrac, rFrac, isCap);
         float y = baseY + menRise + wave;
         float yNorm = y / uCupHeight;
-        float edgeR = max(0.015, getInnerRadius(y) * getPolyScale(ang, yNorm) - 0.018);
+        float edgeR = max(0.015, getInnerRadius(y) * getPolyScale(ang, yNorm) - getWallInset());
         float r = edgeR * rFrac;
         vec3 p = vec3(cos(ang) * r, y, sin(ang) * r);
 

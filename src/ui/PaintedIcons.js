@@ -1140,6 +1140,48 @@ export function renderToolIconCanvas(canvas, toolId) {
     return;
   }
 
+  if (toolId === 'cup_square') {
+    paintGouacheDab(ctx, cx, cy + 2, 30, 27, 0.04, '#baeef5', rand, { noShadow: true, hiAlpha: 0.44 });
+    ctx.save();
+    // Rounded-square 4-sided crystal ice glass with heavy sham base
+    ctx.beginPath();
+    ctx.moveTo(28, 31);
+    ctx.lineTo(31, 80);
+    ctx.quadraticCurveTo(44, 87, 58, 86);
+    ctx.quadraticCurveTo(72, 85, 81, 78);
+    ctx.lineTo(84, 29);
+    ctx.quadraticCurveTo(71, 35, 58, 35);
+    ctx.quadraticCurveTo(43, 35, 28, 31);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(220, 247, 252, 0.76)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Vertical rounded-corner fold & sham base cushion stroke
+    paintBrushStroke(ctx, 58, 37, 58, 84, 2.2, 'rgba(255, 254, 252, 0.92)', rand, 0.5);
+    paintBrushStroke(ctx, 33, 39, 35, 73, 2.4, 'rgba(255, 254, 252, 0.84)', rand, 0.5);
+    paintBrushStroke(ctx, 35, 78, 77, 76, 3.2, 'rgba(255, 253, 248, 0.88)', rand, 0.45);
+
+    ctx.beginPath();
+    ctx.moveTo(28, 31);
+    ctx.quadraticCurveTo(42, 23, 56, 23);
+    ctx.quadraticCurveTo(70, 23, 84, 29);
+    ctx.quadraticCurveTo(71, 35, 58, 35);
+    ctx.quadraticCurveTo(43, 35, 28, 31);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(244, 253, 255, 0.84)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+    applyColdPressGrain(ctx, size, size, rand, { grainAmp: 15, fleckCount: 2 });
+    return;
+  }
+
   if (toolId === 'stir') {
     // Soft aqua swirl pool & tilted glass rod with rose finial bead
     paintGouacheDab(ctx, cx, cy + 12, 31, 20, -0.05, '#c9efe7', rand, { noShadow: true, hiAlpha: 0.42 });

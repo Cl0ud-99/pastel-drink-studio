@@ -62,6 +62,11 @@ function createItemState({
   popEnergy,
   nextPopTimer
 }) {
+  if (geometry && !geometry.boundingSphere) geometry.computeBoundingSphere();
+  const maxScale = Math.max(scale?.[0] ?? 1, scale?.[1] ?? 1, scale?.[2] ?? 1);
+  const boundR = (geometry?.boundingSphere?.radius ?? def.radius) * maxScale;
+  const wallRadius = Math.max(def.radius * maxScale, Math.min(boundR * 0.96, def.radius * maxScale * 1.28));
+
   return {
     type,
     mesh,
@@ -82,6 +87,7 @@ function createItemState({
     squishiness: def.squishiness,
     restitution: def.restitution,
     radius: def.radius,
+    wallRadius,
     scale: [...scale],
     squish: 0,
     squishVel: 0,
@@ -109,6 +115,218 @@ export class ToppingSystem {
     this._tmpSurfCol = new THREE.Color();
     this._tmpSurfAbs = new THREE.Color();
     this._tmpJellyCol = new THREE.Color();
+  }
+
+  _getFloorY(cavity, item) {
+    const baseFloor = Math.max(0.04, cavity?.liquidFloorY ?? 0.04);
+    const effR = item.wallRadius ?? item.radius;
+    return baseFloor + effR * 0.92;
+  }
+
+  _getMaxSafeRadial(cavity, y, angle, effR) {
+    const dyFracs = [-0.75, -0.45, 0.0, 0.45, 0.75];
+    const sliceFracs = [0.662, 0.893, 1.0, 0.893, 0.662];
+    const h = Math.max(0.1, cavity.height);
+    let minLimit = Infinity;
+
+    for (let k = 0; k < 5; k++) {
+      const ys = THREE.MathUtils.clamp(y + dyFracs[k] * effR, 0.01, h);
+      const yNorm = ys / h;
+      const innerR = cavity.getInnerRadius(ys);
+      const rSlice = effR * sliceFracs[k];
+      let polyMin = 1.0;
+      if (cavity.getPolygonScale) {
+        const dAng = Math.min(0.26, rSlice / Math.max(0.18, innerR));
+        polyMin = Math.min(
+          cavity.getPolygonScale(angle, yNorm),
+          cavity.getPolygonScale(angle - dAng, yNorm),
+          cavity.getPolygonScale(angle + dAng, yNorm)
+        );
+      }
+      const limit = innerR * polyMin - 0.026 - rSlice;
+      if (limit < minLimit) minLimit = limit;
+    }
+
+    return Math.max(0.0, minLimit);
+  }
+
+  _enforceCavityBounds(item, cavity, { allowSlopeLift = false, targetPos = item.pos } = {}) {
+    const floorY = this._getFloorY(cavity, item);
+    if (targetPos.y < floorY) {
+      targetPos.y = floorY;
+      if (targetPos === item.pos && item.falling) {
+        item.falling = false;
+        item.vel.y = 0;
+        item.prevPos.copy(item.pos);
+      }
+    }
+
+    if (targetPos === item.pos && !item.falling && (item.age > 0.55 || item.submerged) && targetPos.y > cavity.height + 0.08) {
+      targetPos.y = cavity.height + 0.08;
+    }
+
+    if (targetPos.y < cavity.height + 0.12) {
+      const sy = THREE.MathUtils.clamp(1.0 - item.squish, 0.66, 1.24);
+      const squishHoriz = Math.min(1.16, Math.max(1.0, 1.0 / Math.sqrt(sy)));
+      const effR = (item.wallRadius ?? item.radius) * squishHoriz;
+
+      const clampXZAtCurrentY = () => {
+        const radial = Math.hypot(targetPos.x, targetPos.z);
+        const angle = radial > 1e-4 ? Math.atan2(targetPos.z, targetPos.x) : item.lagOffset * 6.28318;
+        const maxR = this._getMaxSafeRadial(cavity, targetPos.y, angle, effR);
+        if (radial > maxR) {
+          const overshoot = radial - maxR;
+          if (maxR > 0.001 && radial > 1e-4) {
+            const s = maxR / radial;
+            targetPos.x *= s;
+            targetPos.z *= s;
+          } else {
+            targetPos.x = 0;
+            targetPos.z = 0;
+          }
+          return overshoot;
+        }
+        return 0;
+      };
+
+      const overshoot = clampXZAtCurrentY();
+      if (allowSlopeLift && overshoot > 0.003 && targetPos.y < cavity.height - 0.02) {
+        const yCur = Math.max(0.02, targetPos.y);
+        const yAbove = Math.min(cavity.height, targetPos.y + 0.09);
+        if (cavity.getInnerRadius(yAbove) > cavity.getInnerRadius(yCur) + 0.004) {
+          targetPos.y = Math.min(cavity.height + 0.06, targetPos.y + Math.min(0.036, overshoot * 0.58));
+          clampXZAtCurrentY();
+        }
+      }
+    }
+  }
+
+  _resolvePairwiseStep(cavity, packScale, relax, hasLiquid, detectImpact = false) {
+    const count = this.items.length;
+    const h = Math.max(0.1, cavity.height);
+
+    for (let i = 0; i < count; i++) {
+      const a = this.items[i];
+      if (a.falling) continue;
+      const aFloor = this._getFloorY(cavity, a);
+      const aRad = Math.hypot(a.pos.x, a.pos.z);
+      const aInner = cavity.getInnerRadius(THREE.MathUtils.clamp(a.pos.y, 0.02, h));
+
+      for (let j = i + 1; j < count; j++) {
+        const b = this.items[j];
+        if (b.falling) continue;
+
+        const dx = b.pos.x - a.pos.x;
+        const dy = b.pos.y - a.pos.y;
+        const dz = b.pos.z - a.pos.z;
+        const dist = Math.hypot(dx, dy, dz);
+        const minDist = (a.radius + b.radius) * packScale;
+
+        if (dist < minDist) {
+          let nx, ny, nz;
+          if (dist > 0.0001) {
+            nx = dx / dist;
+            ny = dy / dist;
+            nz = dz / dist;
+          } else {
+            const ang = (a.lagOffset + b.lagOffset) * 6.28318;
+            nx = Math.cos(ang) * 0.25;
+            ny = 0.94;
+            nz = Math.sin(ang) * 0.25;
+          }
+
+          if (detectImpact) {
+            const relVn = (b.vel.x - a.vel.x) * nx + (b.vel.y - a.vel.y) * ny + (b.vel.z - a.vel.z) * nz;
+            if (relVn < -0.85) {
+              const jiggle = Math.min(3.4, -relVn * 1.1);
+              a.squishVel += jiggle * a.squishiness;
+              b.squishVel += jiggle * b.squishiness;
+            }
+          }
+
+          const push = (minDist - dist) * relax;
+          const bFloor = this._getFloorY(cavity, b);
+          const aGrounded = a.pos.y <= aFloor + 0.04;
+          const bGrounded = b.pos.y <= bFloor + 0.04;
+
+          let wa = 0.5;
+          let wb = 0.5;
+          if (aGrounded && !bGrounded) {
+            wa = 0.12;
+            wb = 0.88;
+          } else if (bGrounded && !aGrounded) {
+            wa = 0.88;
+            wb = 0.12;
+          }
+
+          const aFloat = a.buoyancyMode === 'float' || (a.buoyancyMode === 'fizz' && a.popEnergy > 0.12);
+          const bFloat = b.buoyancyMode === 'float' || (b.buoyancyMode === 'fizz' && b.popEnergy > 0.12);
+          const aSink = a.buoyancyMode === 'sink';
+          const bSink = b.buoyancyMode === 'sink';
+          const opposingVertical = hasLiquid && ((aFloat && bSink) || (bFloat && aSink));
+
+          const horizMul = opposingVertical ? 1.30 : 1.0;
+          const vertMul = opposingVertical ? 0.26 : 1.0;
+
+          a.pos.x -= nx * push * wa * horizMul;
+          a.pos.z -= nz * push * wa * horizMul;
+          b.pos.x += nx * push * wb * horizMul;
+          b.pos.z += nz * push * wb * horizMul;
+
+          // Attenuate horizontal roll-off when pressed near narrow glass walls so piles lift instead of clipping
+          const bRad = Math.hypot(b.pos.x, b.pos.z);
+          const bInner = cavity.getInnerRadius(THREE.MathUtils.clamp(b.pos.y, 0.02, h));
+          const edgeRatio = Math.max(aRad / Math.max(0.08, aInner), bRad / Math.max(0.08, bInner));
+          const minInnerHere = Math.min(aInner, bInner);
+
+          if (Math.abs(ny) > 0.60) {
+            const hLen = Math.hypot(nx, nz);
+            let hx, hz;
+            if (hLen > 0.05) {
+              hx = nx / hLen;
+              hz = nz / hLen;
+            } else {
+              const rollAngle = (a.lagOffset + b.lagOffset) * 6.28318;
+              hx = Math.cos(rollAngle);
+              hz = Math.sin(rollAngle);
+            }
+            const wallAtten = edgeRatio > 0.55 ? 0.35 : 1.0;
+            const rollPush = push * 0.68 * wallAtten;
+            a.pos.x -= hx * rollPush * wa;
+            a.pos.z -= hz * rollPush * wa;
+            b.pos.x += hx * rollPush * wb;
+            b.pos.z += hz * rollPush * wb;
+          }
+
+          const airborne = hasLiquid && (!a.submerged || !b.submerged);
+          if (!airborne) {
+            const narrowLift = edgeRatio > 0.55 && minInnerHere < 0.58 && (aGrounded || bGrounded) ? 1.35 : 1.0;
+            a.pos.y -= ny * push * wa * vertMul * narrowLift;
+            b.pos.y += ny * push * wb * vertMul * narrowLift;
+          }
+        }
+      }
+    }
+  }
+
+  snapToCavity(cavity) {
+    if (!cavity || this.items.length === 0) return;
+    const count = this.items.length;
+    const densityT = THREE.MathUtils.clamp((count - 24) / 76, 0, 1);
+    const packScale = THREE.MathUtils.lerp(0.82, 0.56, densityT);
+
+    for (let iter = 0; iter < 6; iter++) {
+      this._resolvePairwiseStep(cavity, packScale, 0.38, true, false);
+      for (let i = 0; i < count; i++) {
+        this._enforceCavityBounds(this.items[i], cavity, { allowSlopeLift: true });
+      }
+    }
+    for (let i = 0; i < count; i++) {
+      const item = this.items[i];
+      item.prevPos.copy(item.pos);
+      item.renderPos.copy(item.pos);
+      item.mesh.position.copy(item.renderPos);
+    }
   }
 
   detachMeshesForOutgoing() {
@@ -221,8 +439,11 @@ export class ToppingSystem {
     const def = resolvePhysicsDef(type);
     const desired = countOverride ?? def.spawnCount ?? 1;
     const count = Math.min(desired, remaining);
-    const topInnerR = cavity.getInnerRadius(cavity.height);
-    const maxSpawnR = Math.max(0.08, topInnerR * 0.72 - def.radius * 0.85);
+    const neckInnerR = Math.min(
+      cavity.getInnerRadius(cavity.height),
+      cavity.getInnerRadius(cavity.height * 0.82)
+    );
+    const maxSpawnR = Math.max(0.06, neckInnerR * 0.66 - def.radius * 0.90);
 
     for (let i = 0; i < count; i++) {
       const variant = type === 'popping_candy'
@@ -366,7 +587,7 @@ export class ToppingSystem {
       const item = this.items[i];
       item.prevPos.copy(item.pos);
       const r = item.radius;
-      const floorY = 0.04 + r * 0.72;
+      const floorY = this._getFloorY(cavity, item);
 
       if (item.falling) {
         item.age += fallDt;
@@ -636,128 +857,12 @@ export class ToppingSystem {
       }
     }
 
-    // 2. Anti-Tower PBD Constraint Solver (4 iterations, slip + roll-off)
-    for (let iter = 0; iter < 4; iter++) {
-      for (let i = 0; i < count; i++) {
-        const a = this.items[i];
-        if (a.falling) continue;
-        for (let j = i + 1; j < count; j++) {
-          const b = this.items[j];
-          if (b.falling) continue;
-
-          const dx = b.pos.x - a.pos.x;
-          const dy = b.pos.y - a.pos.y;
-          const dz = b.pos.z - a.pos.z;
-          const dist = Math.hypot(dx, dy, dz);
-          const minDist = (a.radius + b.radius) * packScale;
-
-          if (dist < minDist) {
-            let nx, ny, nz;
-            if (dist > 0.0001) {
-              nx = dx / dist;
-              ny = dy / dist;
-              nz = dz / dist;
-            } else {
-              const ang = (a.lagOffset + b.lagOffset) * 6.28318;
-              nx = Math.cos(ang) * 0.25;
-              ny = 0.94;
-              nz = Math.sin(ang) * 0.25;
-            }
-
-            if (iter === 0) {
-              const relVn = (b.vel.x - a.vel.x) * nx + (b.vel.y - a.vel.y) * ny + (b.vel.z - a.vel.z) * nz;
-              if (relVn < -0.85) {
-                const jiggle = Math.min(3.4, -relVn * 1.1);
-                a.squishVel += jiggle * a.squishiness;
-                b.squishVel += jiggle * b.squishiness;
-              }
-            }
-
-            const push = (minDist - dist) * relax;
-            const aFloor = 0.04 + a.radius * 0.72;
-            const bFloor = 0.04 + b.radius * 0.72;
-            const aGrounded = a.pos.y <= aFloor + 0.04;
-            const bGrounded = b.pos.y <= bFloor + 0.04;
-
-            let wa = 0.5;
-            let wb = 0.5;
-            if (aGrounded && !bGrounded) {
-              wa = 0.12;
-              wb = 0.88;
-            } else if (bGrounded && !aGrounded) {
-              wa = 0.88;
-              wb = 0.12;
-            }
-
-            const aFloat = a.buoyancyMode === 'float' || (a.buoyancyMode === 'fizz' && a.popEnergy > 0.12);
-            const bFloat = b.buoyancyMode === 'float' || (b.buoyancyMode === 'fizz' && b.popEnergy > 0.12);
-            const aSink = a.buoyancyMode === 'sink';
-            const bSink = b.buoyancyMode === 'sink';
-            const opposingVertical = hasLiquid && ((aFloat && bSink) || (bFloat && aSink));
-
-            const horizMul = opposingVertical ? 1.30 : 1.0;
-            const vertMul = opposingVertical ? 0.26 : 1.0;
-
-            a.pos.x -= nx * push * wa * horizMul;
-            a.pos.z -= nz * push * wa * horizMul;
-            b.pos.x += nx * push * wb * horizMul;
-            b.pos.z += nz * push * wb * horizMul;
-
-            // Roll off spherical/dome tops so rapid drops scatter horizontally instead of towering
-            if (Math.abs(ny) > 0.60) {
-              const hLen = Math.hypot(nx, nz);
-              let hx, hz;
-              if (hLen > 0.05) {
-                hx = nx / hLen;
-                hz = nz / hLen;
-              } else {
-                const rollAngle = (a.lagOffset + b.lagOffset) * 6.28318;
-                hx = Math.cos(rollAngle);
-                hz = Math.sin(rollAngle);
-              }
-              const rollPush = push * 0.68;
-              a.pos.x -= hx * rollPush * wa;
-              a.pos.z -= hz * rollPush * wa;
-              b.pos.x += hx * rollPush * wb;
-              b.pos.z += hz * rollPush * wb;
-            }
-
-            const airborne = hasLiquid && (!a.submerged || !b.submerged);
-            if (!airborne) {
-              a.pos.y -= ny * push * wa * vertMul;
-              b.pos.y += ny * push * wb * vertMul;
-            }
-          }
-        }
-      }
-
-      // Enforce floor, settled ceiling, and tapered inner cavity wall on every iteration
+    // 2. Anti-Tower PBD Constraint Solver (6 iterations, slip + slope-relief containment)
+    for (let iter = 0; iter < 6; iter++) {
+      this._resolvePairwiseStep(cavity, packScale, relax, hasLiquid, iter === 0);
       for (let i = 0; i < count; i++) {
         const item = this.items[i];
-        const floorY = 0.04 + item.radius * 0.72;
-        if (item.pos.y < floorY) {
-          item.pos.y = floorY;
-          if (item.falling) {
-            item.falling = false;
-            item.vel.y = 0;
-            item.prevPos.copy(item.pos);
-          }
-        }
-
-        if (!item.falling && (item.age > 0.55 || item.submerged) && item.pos.y > cavity.height + 0.08) {
-          item.pos.y = cavity.height + 0.08;
-        }
-
-        if (item.pos.y < cavity.height + 0.10) {
-          const safeY = THREE.MathUtils.clamp(item.pos.y, 0.02, cavity.height);
-          const maxR = Math.max(0.03, cavity.getInnerRadius(safeY) * 0.86 - item.radius * 0.80);
-          const radial = Math.hypot(item.pos.x, item.pos.z);
-          if (radial > maxR && radial > 0.0001) {
-            const s = maxR / radial;
-            item.pos.x *= s;
-            item.pos.z *= s;
-          }
-        }
+        this._enforceCavityBounds(item, cavity, { allowSlopeLift: !item.falling });
       }
     }
 
@@ -818,6 +923,7 @@ export class ToppingSystem {
           item.renderPos.copy(item.pos);
         } else {
           item.renderPos.lerp(item.pos, renderFollow);
+          this._enforceCavityBounds(item, cavity, { allowSlopeLift: false, targetPos: item.renderPos });
         }
       }
 

@@ -352,6 +352,7 @@ export class IngredientPalette {
         deli: 'cup_deli',
         tulip: 'cup_tulip',
         jar: 'cup_jar',
+        square: 'cup_square',
         coupe: 'cup_coupe',
         ribbed: 'cup_ribbed',
         goblet: 'cup_goblet',

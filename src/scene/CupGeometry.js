@@ -32,13 +32,17 @@ function createProfileSpec(cupType) {
       maxY: height - 0.03,
       outerRadiusTop: 1.03,
       wallThickness: 0.022,
+      liquidBaseFrac: 0.024,
+      liquidFloorY: 0.028,
+      wallOpticalWeight: 1.0,
+      baseGlow: 0.0,
       getInnerRadius,
       getPolygonScale
     };
   }
 
   if (cupType === 'jar') {
-    // Chubby rounded cafe milk-pudding jar with cinched shoulder & flared lip
+    // Chubby rounded cafe milk-pudding jar with chunky heavy glass walls & base
     const height = 1.44;
     const getInnerRadius = (y) => {
       const t = THREE.MathUtils.clamp(y / height, 0, 1);
@@ -60,15 +64,19 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 0.733,
-      wallThickness: 0.037,
+      outerRadiusTop: 0.800,
+      wallThickness: 0.060,
+      liquidBaseFrac: 0.076,
+      liquidFloorY: 0.109,
+      wallOpticalWeight: 1.50,
+      baseGlow: 0.46,
       getInnerRadius,
       getPolygonScale
     };
   }
 
   if (cupType === 'tulip') {
-    // Tall slender fluted crystal tulip parfait glass with curved petal lip & foot ring
+    // Tall slender fluted crystal tulip parfait glass with delicate thin wall & foot ring
     const height = 1.72;
     const getInnerRadius = (y) => {
       const t = THREE.MathUtils.clamp(y / height, 0, 1);
@@ -94,8 +102,12 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 0.792,
-      wallThickness: 0.034,
+      outerRadiusTop: 0.760,
+      wallThickness: 0.018,
+      liquidBaseFrac: 0.028,
+      liquidFloorY: 0.048,
+      wallOpticalWeight: 0.80,
+      baseGlow: 0.0,
       getInnerRadius,
       getPolygonScale
     };
@@ -122,8 +134,12 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 1.092,
-      wallThickness: 0.034,
+      outerRadiusTop: 1.055,
+      wallThickness: 0.013,
+      liquidBaseFrac: 0.022,
+      liquidFloorY: 0.030,
+      wallOpticalWeight: 0.68,
+      baseGlow: 0.0,
       getInnerRadius,
       getPolygonScale
     };
@@ -155,8 +171,12 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 0.833,
-      wallThickness: 0.037,
+      outerRadiusTop: 0.875,
+      wallThickness: 0.054,
+      liquidBaseFrac: 0.072,
+      liquidFloorY: 0.120,
+      wallOpticalWeight: 1.42,
+      baseGlow: 0.42,
       getInnerRadius,
       getPolygonScale
     };
@@ -186,8 +206,12 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 1.032,
-      wallThickness: 0.034,
+      outerRadiusTop: 1.025,
+      wallThickness: 0.038,
+      liquidBaseFrac: 0.048,
+      liquidFloorY: 0.085,
+      wallOpticalWeight: 1.22,
+      baseGlow: 0.26,
       getInnerRadius,
       getPolygonScale
     };
@@ -212,8 +236,12 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 0.873,
-      wallThickness: 0.037,
+      outerRadiusTop: 0.870,
+      wallThickness: 0.030,
+      liquidBaseFrac: 0.038,
+      liquidFloorY: 0.059,
+      wallOpticalWeight: 1.08,
+      baseGlow: 0.14,
       getInnerRadius,
       getPolygonScale
     };
@@ -239,8 +267,44 @@ function createProfileSpec(cupType) {
       height,
       minY: 0.025,
       maxY: height - 0.03,
-      outerRadiusTop: 1.252,
-      wallThickness: 0.034,
+      outerRadiusTop: 1.200,
+      wallThickness: 0.015,
+      liquidBaseFrac: 0.024,
+      liquidFloorY: 0.028,
+      wallOpticalWeight: 0.72,
+      baseGlow: 0.0,
+      getInnerRadius,
+      getPolygonScale
+    };
+  }
+
+  if (cupType === 'square') {
+    // Sleek 4-sided rounded-square crystal ice-block glass with heavy sham base
+    const height = 1.58;
+    const getInnerRadius = (y) => {
+      const t = THREE.MathUtils.clamp(y / height, 0, 1);
+      if (t < 0.09) {
+        const b = t / 0.09;
+        return 0.62 + 0.14 * Math.sin(b * Math.PI * 0.5);
+      }
+      const w = (t - 0.09) / 0.91;
+      return THREE.MathUtils.lerp(0.76, 0.85, Math.pow(Math.max(w, 1e-4), 0.95));
+    };
+    const getPolygonScale = (angle, yNorm = 0.5) => {
+      const roundness = THREE.MathUtils.lerp(0.42, 0.24, THREE.MathUtils.clamp(yNorm, 0, 1));
+      return getPolygonFactor(angle + 0.52, 4, roundness);
+    };
+    return {
+      cupType,
+      height,
+      minY: 0.025,
+      maxY: height - 0.03,
+      outerRadiusTop: 0.930,
+      wallThickness: 0.042,
+      liquidBaseFrac: 0.064,
+      liquidFloorY: 0.101,
+      wallOpticalWeight: 1.30,
+      baseGlow: 0.34,
       getInnerRadius,
       getPolygonScale
     };
@@ -272,6 +336,10 @@ function createProfileSpec(cupType) {
     maxY: height - 0.04,
     outerRadiusTop: 1.06,
     wallThickness: 0.024,
+    liquidBaseFrac: 0.024,
+    liquidFloorY: 0.036,
+    wallOpticalWeight: 1.0,
+    baseGlow: 0.0,
     getInnerRadius,
     getPolygonScale
   };
@@ -337,29 +405,33 @@ function generateCupBodyProfile(cavity) {
 
   // Flat slightly recessed bottom disc up to fillet
   points.push({ r: 0.001, y: 0.006, rimWeight: 0.0 });
-  points.push({ r: cavity.getInnerRadius(0.01) * 0.82, y: 0.006, rimWeight: 0.1 });
+  points.push({
+    r: cavity.getInnerRadius(0.01) * 0.82,
+    y: 0.006,
+    rimWeight: Math.max(0.1, (cavity.baseGlow ?? 0) * 0.85)
+  });
 
   let startStep = 0;
   if (cavity.cupType === 'tulip') {
     // Flared crystal foot ring tapering cleanly into lower stem waist
-    points.push({ r: 0.49, y: 0.006, rimWeight: 0.38 });
-    points.push({ r: 0.50, y: 0.018, rimWeight: 0.52 });
-    points.push({ r: 0.392, y: 0.052, rimWeight: 0.16 });
+    points.push({ r: 0.48, y: 0.006, rimWeight: 0.36 });
+    points.push({ r: 0.49, y: 0.017, rimWeight: 0.48 });
+    points.push({ r: 0.376, y: 0.052, rimWeight: 0.14 });
     startStep = 2;
   } else if (cavity.cupType === 'coupe') {
-    points.push({ r: 0.56, y: 0.006, rimWeight: 0.38 });
-    points.push({ r: 0.58, y: 0.018, rimWeight: 0.52 });
-    points.push({ r: 0.442, y: 0.056, rimWeight: 0.18 });
+    points.push({ r: 0.55, y: 0.006, rimWeight: 0.34 });
+    points.push({ r: 0.565, y: 0.016, rimWeight: 0.46 });
+    points.push({ r: 0.422, y: 0.054, rimWeight: 0.14 });
     startStep = 2;
   } else if (cavity.cupType === 'goblet') {
-    points.push({ r: 0.58, y: 0.006, rimWeight: 0.38 });
-    points.push({ r: 0.60, y: 0.020, rimWeight: 0.52 });
-    points.push({ r: 0.462, y: 0.062, rimWeight: 0.18 });
+    points.push({ r: 0.59, y: 0.006, rimWeight: 0.40 });
+    points.push({ r: 0.61, y: 0.022, rimWeight: 0.55 });
+    points.push({ r: 0.466, y: 0.062, rimWeight: 0.20 });
     startStep = 2;
   } else if (cavity.cupType === 'chalice') {
-    points.push({ r: 0.58, y: 0.006, rimWeight: 0.38 });
-    points.push({ r: 0.60, y: 0.022, rimWeight: 0.52 });
-    points.push({ r: 0.402, y: 0.068, rimWeight: 0.18 });
+    points.push({ r: 0.56, y: 0.006, rimWeight: 0.34 });
+    points.push({ r: 0.575, y: 0.018, rimWeight: 0.46 });
+    points.push({ r: 0.388, y: 0.046, rimWeight: 0.14 });
     startStep = 2;
   }
 
@@ -368,36 +440,51 @@ function generateCupBodyProfile(cavity) {
     const y = t * h;
     const r = cavity.getInnerRadius(y) + cavity.wallThickness;
     const rimBoost = THREE.MathUtils.smoothstep(t, 0.86, 1.0) * 0.45;
-    points.push({ r, y, rimWeight: rimBoost });
+    const baseBoost = cavity.baseGlow
+      ? (1.0 - THREE.MathUtils.smoothstep(t, 0.0, cavity.liquidBaseFrac * 1.25)) * cavity.baseGlow
+      : 0.0;
+    points.push({ r, y, rimWeight: Math.min(0.62, rimBoost + baseBoost) });
   }
 
-  // Lip profile per silhouette
+  // Lip profile per silhouette & thickness tier
   const topR = cavity.getInnerRadius(h) + cavity.wallThickness;
   if (cavity.cupType === 'bulky') {
     points.push({ r: topR + 0.038, y: h + 0.010, rimWeight: 0.85 });
     points.push({ r: topR + 0.086, y: h + 0.012, rimWeight: 1.0 });
     points.push({ r: topR + 0.098, y: h - 0.004, rimWeight: 0.88 });
     points.push({ r: topR + 0.082, y: h - 0.020, rimWeight: 0.6 });
-  } else if (cavity.cupType === 'tulip') {
-    points.push({ r: topR + 0.024, y: h + 0.015, rimWeight: 0.95 });
-    points.push({ r: topR + 0.032, y: h + 0.002, rimWeight: 1.0 });
-    points.push({ r: topR + 0.014, y: h - 0.013, rimWeight: 0.65 });
   } else if (cavity.cupType === 'coupe') {
-    points.push({ r: topR + 0.029, y: h + 0.015, rimWeight: 0.95 });
+    points.push({ r: topR + 0.015, y: h + 0.010, rimWeight: 0.92 });
+    points.push({ r: topR + 0.019, y: h + 0.001, rimWeight: 0.98 });
+    points.push({ r: topR + 0.008, y: h - 0.009, rimWeight: 0.58 });
+  } else if (cavity.cupType === 'chalice') {
+    points.push({ r: topR + 0.017, y: h + 0.011, rimWeight: 0.92 });
+    points.push({ r: topR + 0.021, y: h + 0.001, rimWeight: 0.98 });
+    points.push({ r: topR + 0.009, y: h - 0.010, rimWeight: 0.58 });
+  } else if (cavity.cupType === 'tulip') {
+    points.push({ r: topR + 0.019, y: h + 0.012, rimWeight: 0.94 });
+    points.push({ r: topR + 0.024, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.011, y: h - 0.010, rimWeight: 0.60 });
+  } else if (cavity.cupType === 'bubble') {
+    points.push({ r: topR + 0.028, y: h + 0.014, rimWeight: 0.95 });
     points.push({ r: topR + 0.036, y: h + 0.002, rimWeight: 1.0 });
     points.push({ r: topR + 0.016, y: h - 0.013, rimWeight: 0.65 });
+  } else if (cavity.cupType === 'goblet') {
+    points.push({ r: topR + 0.034, y: h + 0.016, rimWeight: 0.96 });
+    points.push({ r: topR + 0.044, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.020, y: h - 0.015, rimWeight: 0.66 });
   } else if (cavity.cupType === 'ribbed') {
-    points.push({ r: topR + 0.026, y: h + 0.015, rimWeight: 0.94 });
-    points.push({ r: topR + 0.034, y: h + 0.002, rimWeight: 1.0 });
-    points.push({ r: topR + 0.016, y: h - 0.015, rimWeight: 0.64 });
-  } else if (['goblet', 'bubble', 'chalice'].includes(cavity.cupType)) {
-    points.push({ r: topR + 0.031, y: h + 0.015, rimWeight: 0.95 });
-    points.push({ r: topR + 0.039, y: h + 0.002, rimWeight: 1.0 });
-    points.push({ r: topR + 0.018, y: h - 0.013, rimWeight: 0.65 });
+    points.push({ r: topR + 0.038, y: h + 0.018, rimWeight: 0.96 });
+    points.push({ r: topR + 0.048, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.022, y: h - 0.018, rimWeight: 0.68 });
   } else if (cavity.cupType === 'jar') {
-    points.push({ r: topR + 0.042, y: h + 0.018, rimWeight: 0.92 });
-    points.push({ r: topR + 0.055, y: h - 0.005, rimWeight: 1.0 });
-    points.push({ r: topR + 0.029, y: h - 0.028, rimWeight: 0.62 });
+    points.push({ r: topR + 0.052, y: h + 0.022, rimWeight: 0.94 });
+    points.push({ r: topR + 0.068, y: h - 0.006, rimWeight: 1.0 });
+    points.push({ r: topR + 0.036, y: h - 0.034, rimWeight: 0.66 });
+  } else if (cavity.cupType === 'square') {
+    points.push({ r: topR + 0.028, y: h + 0.015, rimWeight: 0.95 });
+    points.push({ r: topR + 0.036, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.016, y: h - 0.014, rimWeight: 0.65 });
   } else {
     points.push({ r: topR + 0.038, y: h + 0.010, rimWeight: 0.85 });
     points.push({ r: topR + 0.062, y: h - 0.004, rimWeight: 0.95 });
@@ -412,25 +499,73 @@ function generateLidCollarProfile(cavity) {
   const topR = cavity.getInnerRadius(h) + cavity.wallThickness;
 
   if (cavity.cupType === 'jar') {
-    // Thick rounded glass jar mouth collar
+    // Thickest rounded glass jar mouth collar
     return [
-      { r: topR + 0.057, y: h - 0.022, rimWeight: 0.64 },
-      { r: topR + 0.060, y: h + 0.022, rimWeight: 0.95 },
-      { r: topR + 0.029, y: h + 0.048, rimWeight: 1.0 },
-      { r: topR - 0.013, y: h + 0.045, rimWeight: 0.88 },
-      { r: topR - 0.034, y: h + 0.013, rimWeight: 0.58 }
+      { r: topR + 0.070, y: h - 0.026, rimWeight: 0.66 },
+      { r: topR + 0.074, y: h + 0.026, rimWeight: 0.96 },
+      { r: topR + 0.036, y: h + 0.056, rimWeight: 1.0 },
+      { r: topR - 0.018, y: h + 0.052, rimWeight: 0.90 },
+      { r: topR - 0.048, y: h + 0.016, rimWeight: 0.60 }
     ];
   }
 
-  if (['tulip', 'coupe', 'ribbed', 'goblet', 'bubble', 'chalice'].includes(cavity.cupType)) {
-    // Rich rolled crystal rim (no snap-on lid)
-    return [
-      { r: topR + 0.032, y: h - 0.010, rimWeight: 0.65 },
-      { r: topR + 0.034, y: h + 0.016, rimWeight: 0.96 },
-      { r: topR + 0.018, y: h + 0.031, rimWeight: 1.0 },
-      { r: topR - 0.004, y: h + 0.028, rimWeight: 0.88 },
-      { r: topR - 0.022, y: h + 0.008, rimWeight: 0.55 }
-    ];
+  const COLLAR_SPECS = {
+    ribbed: [
+      { dr: 0.046, dy: -0.014, rimWeight: 0.68 },
+      { dr: 0.050, dy: 0.020, rimWeight: 0.98 },
+      { dr: 0.024, dy: 0.040, rimWeight: 1.0 },
+      { dr: -0.014, dy: 0.036, rimWeight: 0.90 },
+      { dr: -0.040, dy: 0.010, rimWeight: 0.58 }
+    ],
+    square: [
+      { dr: 0.036, dy: -0.012, rimWeight: 0.66 },
+      { dr: 0.039, dy: 0.017, rimWeight: 0.97 },
+      { dr: 0.020, dy: 0.034, rimWeight: 1.0 },
+      { dr: -0.010, dy: 0.030, rimWeight: 0.89 },
+      { dr: -0.032, dy: 0.009, rimWeight: 0.56 }
+    ],
+    goblet: [
+      { dr: 0.036, dy: -0.011, rimWeight: 0.66 },
+      { dr: 0.039, dy: 0.017, rimWeight: 0.97 },
+      { dr: 0.020, dy: 0.035, rimWeight: 1.0 },
+      { dr: -0.008, dy: 0.031, rimWeight: 0.89 },
+      { dr: -0.030, dy: 0.009, rimWeight: 0.56 }
+    ],
+    bubble: [
+      { dr: 0.030, dy: -0.010, rimWeight: 0.65 },
+      { dr: 0.032, dy: 0.015, rimWeight: 0.96 },
+      { dr: 0.016, dy: 0.029, rimWeight: 1.0 },
+      { dr: -0.006, dy: 0.026, rimWeight: 0.88 },
+      { dr: -0.024, dy: 0.008, rimWeight: 0.55 }
+    ],
+    tulip: [
+      { dr: 0.021, dy: -0.008, rimWeight: 0.62 },
+      { dr: 0.023, dy: 0.011, rimWeight: 0.95 },
+      { dr: 0.012, dy: 0.022, rimWeight: 1.0 },
+      { dr: -0.004, dy: 0.019, rimWeight: 0.86 },
+      { dr: -0.016, dy: 0.006, rimWeight: 0.52 }
+    ],
+    chalice: [
+      { dr: 0.018, dy: -0.007, rimWeight: 0.60 },
+      { dr: 0.020, dy: 0.009, rimWeight: 0.94 },
+      { dr: 0.010, dy: 0.019, rimWeight: 0.98 },
+      { dr: -0.003, dy: 0.016, rimWeight: 0.84 },
+      { dr: -0.014, dy: 0.005, rimWeight: 0.50 }
+    ],
+    coupe: [
+      { dr: 0.016, dy: -0.006, rimWeight: 0.58 },
+      { dr: 0.018, dy: 0.008, rimWeight: 0.92 },
+      { dr: 0.009, dy: 0.017, rimWeight: 0.96 },
+      { dr: -0.003, dy: 0.014, rimWeight: 0.82 },
+      { dr: -0.012, dy: 0.004, rimWeight: 0.48 }
+    ]
+  };
+  if (COLLAR_SPECS[cavity.cupType]) {
+    return COLLAR_SPECS[cavity.cupType].map(({ dr, dy, rimWeight }) => ({
+      r: topR + dr,
+      y: h + dy,
+      rimWeight
+    }));
   }
 
   if (cavity.cupType === 'deli') {

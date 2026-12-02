@@ -211,9 +211,9 @@ export class DrinkStage {
     }
 
     this.cupRig = createCupRig(cupType);
-    syncGlassMaterialFromPreset(this.cupBackMat, this.preset, false);
-    syncGlassMaterialFromPreset(this.cupFrontMat, this.preset, true);
-    syncGlassMaterialFromPreset(this.lidRimMat, this.preset, true);
+    syncGlassMaterialFromPreset(this.cupBackMat, this.preset, false, this.cupRig.cavity);
+    syncGlassMaterialFromPreset(this.cupFrontMat, this.preset, true, this.cupRig.cavity);
+    syncGlassMaterialFromPreset(this.lidRimMat, this.preset, true, this.cupRig.cavity);
 
     this.cupRig.cupBackMesh.material = this.cupBackMat;
     this.cupRig.cupFrontMesh.material = this.cupFrontMat;
@@ -251,7 +251,8 @@ export class DrinkStage {
     }
 
     this.postFX.setParam('paperColor', next.paperColor);
-    this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity);
+    const initDisp = this.drinkState.getFillLevel() > 0.005 ? this.toppingSystem.getDisplacementFill() : 0;
+    this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity, initDisp);
     this.table.updateLiveDrinkMood(this.drinkState.getOpticalSummary(), 0, instantTable);
 
     if (withPop) {
@@ -316,13 +317,14 @@ export class DrinkStage {
   }
 
   toggleCupType({ animate = true } = {}) {
-    const order = ['bulky', 'deli', 'tulip', 'jar', 'coupe', 'ribbed', 'goblet', 'bubble', 'chalice'];
+    const order = ['bulky', 'deli', 'tulip', 'jar', 'square', 'coupe', 'ribbed', 'goblet', 'bubble', 'chalice'];
     const nextCupType = order[(order.indexOf(this.drinkState.cupType) + 1) % order.length];
 
     const applyCupChange = () => {
       this.drinkState.cupType = nextCupType;
       this.drinkState._emitChange();
       this._rebuildCupGeometry(nextCupType);
+      this.toppingSystem.snapToCavity(this.cupRig.cavity);
       const baseFill = this.drinkState.getFillLevel();
       const dispBonus = baseFill > 0.005 ? this.toppingSystem.getDisplacementFill() : 0;
       const effectiveFill = baseFill > 0.005 ? Math.min(0.89, baseFill + dispBonus) : 0;
@@ -472,10 +474,7 @@ export class DrinkStage {
     this._cupSquish = 0;
     this._cupSquishVel = 0;
 
-    if (this.table) {
-      this.table.material.uniforms.uCup2ShadowStrength.value = 0.0;
-      this.table.material.uniforms.uCupPos2.value.set(99, 99);
-    }
+    this.table?.clearOutgoingShadow();
   }
 
   _startCupSwap(applyNewStateFn, { detachToppings = true } = {}) {
@@ -498,6 +497,23 @@ export class DrinkStage {
     const oldStartX = this.wobble.cupPos.x;
     const oldStartZ = this.wobble.cupPos.y;
     const outgoing = this._createOutgoingSnapshot({ detachToppings });
+    const tableU = this.table?.material?.uniforms;
+    const outgoingShadowSnap = tableU
+      ? {
+          radiusBottom: tableU.uCupRadiusBottom.value,
+          radiusTop: tableU.uCupRadiusTop.value,
+          height: tableU.uCupHeight.value,
+          shadowStrength: tableU.uShadowStrength.value,
+          causticStrength: tableU.uCausticStrength.value,
+          shadowColor: tableU.uShadowColor.value.clone(),
+          causticColor: tableU.uCausticColor.value.clone()
+        }
+      : null;
+    if (outgoingShadowSnap) {
+      outgoing.shadowStrength = outgoingShadowSnap.shadowStrength;
+      outgoing.causticStrength = outgoingShadowSnap.causticStrength;
+    }
+
     // Immediate frame-1 kinetic anticipation so old cup never appears frozen
     outgoing.wobbleVel.x -= rightDir.x * 1.8;
     outgoing.wobbleVel.y -= rightDir.z * 1.8;
@@ -515,11 +531,22 @@ export class DrinkStage {
 
     const contactDist = Math.max(1.42, (outgoing.outerR + this.cupRig.cavity.outerRadiusTop) * 0.90);
     const startOffset = 2.48;
-    this.wobble.cupPos.set(rightDir.x * startOffset, rightDir.z * startOffset);
+    const newStartX = rightDir.x * startOffset;
+    const newStartZ = rightDir.z * startOffset;
+    this.wobble.cupPos.set(newStartX, newStartZ);
     this.wobble.cupVel.set(0, 0);
     this.wobble.targetPos.set(0, 0);
-    this.cupRoot.position.set(rightDir.x * startOffset, 0, rightDir.z * startOffset);
+    this.cupRoot.position.set(newStartX, 0, newStartZ);
     this._applySquishScale(this.cupRoot, this._cupSquish);
+
+    if (this.table && outgoingShadowSnap) {
+      this.table.material.uniforms.uCupPos.value.set(newStartX, newStartZ);
+      this.table.setOutgoingShadow({
+        x: oldStartX,
+        z: oldStartZ,
+        ...outgoingShadowSnap
+      });
+    }
 
     this._cupSwap = {
       active: true,
@@ -632,16 +659,20 @@ export class DrinkStage {
     this._applySquishScale(this.cupRoot, this._cupSquish);
 
     if (this.table) {
-      this.table.material.uniforms.uCupPos2.value.set(oldX, oldZ);
-      this.table.material.uniforms.uCup2ShadowStrength.value = 0.48 * Math.max(0, 1 - Math.abs(swap.oldOffset) / 4.6);
+      const distFade = 1.0 - THREE.MathUtils.smoothstep(Math.abs(swap.oldOffset), 4.4, 5.8);
+      const timeFade = 1.0 - THREE.MathUtils.smoothstep(swap.t, 0.66, 0.78);
+      const fade = Math.min(distFade, timeFade);
+      this.table.updateOutgoingShadow(
+        oldX,
+        oldZ,
+        (out.shadowStrength ?? 0.68) * fade,
+        (out.causticStrength ?? 0.44) * fade
+      );
     }
 
-    if (swap.oldOffset <= -4.6 || swap.t >= 0.64) {
+    if (swap.oldOffset <= -5.8 || swap.t >= 0.78) {
       this._disposeOutgoingSnapshot(out);
-      if (this.table) {
-        this.table.material.uniforms.uCup2ShadowStrength.value = 0.0;
-        this.table.material.uniforms.uCupPos2.value.set(99, 99);
-      }
+      this.table?.clearOutgoingShadow();
       this.wobble.setSlideLocked(false);
       this._cupSwap = null;
     }
@@ -911,6 +942,7 @@ export class DrinkStage {
     this.wobble.cupTilt.set(0, 0);
     this._syncMotionUniforms(0.4);
     const thumbSurface = this._computeSurfaceState();
+    this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity, thumbSurface.dispBonus);
     this.toppingSystem.update(0.016, {
       cavity: this.cupRig.cavity,
       fillLevel: thumbSurface.effectiveFill,

@@ -295,7 +295,7 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
   const typeId = FRUIT_TYPE_ID[type] ?? 0;
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
-    customProgramCacheKey: () => 'atelier_fruit_v2',
+    customProgramCacheKey: () => 'atelier_fruit_v3',
     toneMapped: false,
     uniforms: {
       uTypeId: { value: typeId },
@@ -334,10 +334,10 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
         world.x += world.y * tiltAngleZ;
         world.z += world.y * tiltAngleX;
 
-        float lagPhase = sin(uTime * 5.2 + uLagOffset * 3.0) * 0.012;
-        float hWeight = clamp((localCenterWorld.y - 0.08) * 0.85, 0.22, 1.0);
-        world.x += (uWobble.x * 0.145 + lagPhase) * hWeight;
-        world.z += (uWobble.y * 0.145 - lagPhase) * hWeight;
+        float hWeight = smoothstep(0.16, 0.95, localCenterWorld.y) * 0.88;
+        float lagPhase = sin(uTime * 5.2 + uLagOffset * 3.0) * 0.005 * hWeight;
+        world.x += uWobble.x * 0.085 * hWeight + lagPhase;
+        world.z += uWobble.y * 0.085 * hWeight - lagPhase;
 
         float waveRide = smoothstep(0.28, 1.10, localCenterWorld.y);
         world.y += dot(localCenterWorld.xz, uWobble) * 0.22 * waveRide;
