@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Pastel Drink Studio · 手绘调饮画室</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Long+Cang&family=Zhi+Mang+Xing&display=swap"
+      rel="stylesheet"
+    />
+    <script type="module" crossorigin src="./assets/index-D_YVQcvW.js"></script>
+    <link rel="stylesheet" crossorigin href="./assets/index-BTsbWvyi.css">
+  </head>
+  <body>
+    <svg width="0" height="0" style="position: absolute; pointer-events: none" aria-hidden="true">
+      <defs>
+        <filter id="gouache-edge" x="-10%" y="-10%" width="120%" height="120%">
+          <feTurbulence type="fractalNoise" baseFrequency="0.065" numOctaves="2" seed="7" result="noise" />
+          <feDisplacementMap in="SourceGraphic" in2="noise" scale="2.2" xChannelSelector="R" yChannelSelector="G" />
+        </filter>
+      </defs>
+    </svg>
+    <div id="app" class="is-entry">
+      <canvas id="stage" tabindex="0" aria-label="3D Painterly Drink Studio"></canvas>
+      <div class="study-cards" role="group" aria-label="饮品研究收藏"></div>
+      <aside id="ingredient-palette" class="ingredient-palette" aria-label="调饮原料台"></aside>
+      <nav class="utility-bar" aria-label="画室快捷工具">
+        <button
+          id="sound-toggle-btn"
+          class="palette-btn utility-btn"
+          type="button"
+          aria-label="声音开关"
+          title="声音开关"
+        >
+          <span class="painted-utility-wrap"><canvas class="painted-tool-icon"></canvas></span>
+        </button>
+        <button
+          id="postcard-export-btn"
+          class="palette-btn utility-btn"
+          type="button"
+          aria-label="导出水彩明信片"
+          title="导出水彩明信片 PNG"
+        >
+          <span class="painted-utility-wrap"><canvas class="painted-tool-icon"></canvas></span>
+        </button>
+        <button
+          id="cover-reopen-btn"
+          class="palette-btn utility-btn"
+          type="button"
+          aria-label="返回封面"
+          title="返回封面"
+        >
+          <span class="painted-utility-wrap"><canvas class="painted-tool-icon"></canvas></span>
+        </button>
+      </nav>
+      <div class="signature-mark" aria-hidden="true">atelier</div>
+      <div id="debug-panel" hidden></div>
+      <section id="entry-cover" class="entry-cover" aria-label="手绘调饮画室进入页"></section>
+      <canvas id="cursor-canvas" aria-hidden="true"></canvas>
+    </div>
+  </body>
+</html>
