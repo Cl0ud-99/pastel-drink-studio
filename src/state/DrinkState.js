@@ -503,7 +503,10 @@ export class DrinkState {
         causticColor: '#eef6f3',
         shadowTint: '#659fb5',
         sunTint: '#e0e69a',
-        jellyTint: '#e8f5ef'
+        jellyTint: '#e8f5ef',
+        surfaceColor: '#e8f5ef',
+        surfaceAbsorb: '#c8ddd6',
+        surfaceCream: 0
       };
     }
 
@@ -533,6 +536,15 @@ export class DrinkState {
     cCau.lerp(this._blendedColor, this.mixProgress * 0.45);
     const liveCaustic = `#${cCau.getHexString(THREE.LinearSRGBColorSpace)}`;
 
+    const top = this.layers[this.layers.length - 1];
+    const cSurfCol = new THREE.Color()
+      .setStyle(top.colorHex, THREE.LinearSRGBColorSpace)
+      .lerp(this._blendedColor, this.mixProgress);
+    const cSurfAbs = new THREE.Color()
+      .setStyle(top.absorbHex, THREE.LinearSRGBColorSpace)
+      .lerp(this._blendedAbsorb, this.mixProgress);
+    const surfaceCream = THREE.MathUtils.lerp(top.creaminess, this._blendedCream, this.mixProgress);
+
     return {
       hasLiquid: true,
       fillFrac: THREE.MathUtils.clamp(fill / MAX_FILL, 0, 1),
@@ -540,7 +552,10 @@ export class DrinkState {
       causticColor: liveCaustic,
       shadowTint: this._blendedShadowHex,
       sunTint: this._blendedSunHex,
-      jellyTint: liveJellyTint
+      jellyTint: liveJellyTint,
+      surfaceColor: `#${cSurfCol.getHexString(THREE.LinearSRGBColorSpace)}`,
+      surfaceAbsorb: `#${cSurfAbs.getHexString(THREE.LinearSRGBColorSpace)}`,
+      surfaceCream
     };
   }
 

@@ -106,6 +106,47 @@ export class ToppingSystem {
     this.items = [];
     this._variantCounter = 0;
     this._spawnAngle = 0;
+    this._tmpSurfCol = new THREE.Color();
+    this._tmpSurfAbs = new THREE.Color();
+    this._tmpJellyCol = new THREE.Color();
+  }
+
+  detachMeshesForOutgoing() {
+    const meshes = [];
+    const materials = [];
+    for (const item of this.items) {
+      this.group.remove(item.mesh);
+      meshes.push(item.mesh);
+      materials.push(item.material);
+    }
+    this.items = [];
+    return { meshes, materials };
+  }
+
+  fillSurfaceFloaters(outVec4s, waterSurfaceY, maxCount = 8) {
+    let n = 0;
+    const isSurfaceToucher = (item) =>
+      !item.falling && Math.abs(item.renderPos.y - waterSurfaceY) < item.radius * 1.75;
+
+    // Prioritize dedicated floaters (ice, lemon, mint) first, then suspenders/fizzers near surface
+    for (let pass = 0; pass < 2 && n < maxCount; pass++) {
+      for (let i = 0; i < this.items.length && n < maxCount; i++) {
+        const item = this.items[i];
+        const isFloatMode = item.buoyancyMode === 'float';
+        if ((pass === 0 && !isFloatMode) || (pass === 1 && isFloatMode)) continue;
+        if (!isSurfaceToucher(item)) continue;
+
+        const distFrac = Math.abs(item.renderPos.y - waterSurfaceY) / Math.max(0.05, item.radius * 1.75);
+        let weight = THREE.MathUtils.clamp(1.0 - distFrac, 0, 1);
+        if (item.type === 'ice' || item.type === 'lemon' || item.type === 'mint') {
+          weight = Math.max(weight, 0.65);
+        }
+        const horizScale = Math.max(item.scale[0], item.scale[2]);
+        outVec4s[n].set(item.renderPos.x, item.renderPos.z, item.radius * horizScale, weight);
+        n++;
+      }
+    }
+    return n;
   }
 
   clear() {
@@ -279,6 +320,12 @@ export class ToppingSystem {
       liquidCreaminess = 0,
       wobbleController,
       jellyTint,
+      waterSurfaceY = null,
+      hasLiquidOverride = null,
+      surfaceColor = null,
+      surfaceAbsorb = null,
+      surfaceCream = 0,
+      cupPos = null,
       stirState = null,
       onSplash,
       onToppingImpact,
@@ -308,7 +355,11 @@ export class ToppingSystem {
     const packScale = THREE.MathUtils.lerp(0.85, 0.56, densityT);
     const relax = THREE.MathUtils.lerp(0.42, 0.26, densityT);
 
-    const liveJellyColor = new THREE.Color().setStyle(jellyTint, THREE.LinearSRGBColorSpace);
+    const liveJellyColor = this._tmpJellyCol.setStyle(jellyTint, THREE.LinearSRGBColorSpace);
+    const shaderHasLiquid = hasLiquidOverride !== null ? (hasLiquidOverride ? 1.0 : 0.0) : (hasLiquid ? 1.0 : 0.0);
+    const shaderWaterY = waterSurfaceY !== null ? waterSurfaceY : surfaceY;
+    this._tmpSurfCol.setStyle(surfaceColor ?? jellyTint, THREE.LinearSRGBColorSpace);
+    this._tmpSurfAbs.setStyle(surfaceAbsorb ?? jellyTint, THREE.LinearSRGBColorSpace);
 
     // 1. Drop-In & Underwater Buoyancy Prediction
     for (let i = 0; i < count; i++) {
@@ -780,6 +831,16 @@ export class ToppingSystem {
       item.material.uniforms.uCupTilt.value.copy(tiltVec);
       item.material.uniforms.uTime.value = elapsed;
       item.material.uniforms.uJellyTint.value.copy(liveJellyColor);
+      item.material.uniforms.uWaterY.value = shaderWaterY;
+      item.material.uniforms.uHasLiquid.value = shaderHasLiquid;
+      item.material.uniforms.uSurfaceColor.value.copy(this._tmpSurfCol);
+      item.material.uniforms.uSurfaceAbsorb.value.copy(this._tmpSurfAbs);
+      item.material.uniforms.uSurfaceCream.value = surfaceCream;
+      if (cupPos) {
+        item.material.uniforms.uCupPos.value.copy(cupPos);
+      } else {
+        item.material.uniforms.uCupPos.value.set(0, 0);
+      }
     }
   }
 

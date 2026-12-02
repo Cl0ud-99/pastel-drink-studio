@@ -18,18 +18,26 @@ function createStarIndicatorSVG() {
 }
 
 export class MiniStudyCards {
-  constructor(container, stage, collection, { onSelectPreset, onSelectCustom } = {}) {
+  constructor(
+    container,
+    stage,
+    collection,
+    { onSelectPreset, onSelectCustom, showCustomSave = false, deferCache = false } = {}
+  ) {
     this.container = container;
     this.stage = stage;
     this.collection = collection;
     this.onSelectPreset = onSelectPreset;
     this.onSelectCustom = onSelectCustom;
+    this.showCustomSave = Boolean(showCustomSave);
 
     this.buttons = new Map();
     this._presetCanvases = new Map();
     this._activeId = this.stage.activePresetKey;
 
-    this._cachePresets();
+    if (!deferCache) {
+      this._cachePresets();
+    }
     this._render();
   }
 
@@ -39,6 +47,44 @@ export class MiniStudyCards {
       this.stage.renderThumbnail(key, thumbCanvas);
       this._presetCanvases.set(key, thumbCanvas);
     }
+  }
+
+  warmPresetThumbnails({ batchSize = 2, onProgress } = {}) {
+    const pending = PRESET_ORDER.filter((key) => !this._presetCanvases.has(key));
+    const total = PRESET_ORDER.length;
+    let completed = total - pending.length;
+
+    if (pending.length === 0) {
+      onProgress?.(1);
+      return Promise.resolve();
+    }
+
+    return new Promise((resolve) => {
+      let idx = 0;
+      const step = () => {
+        const end = Math.min(idx + batchSize, pending.length);
+        for (; idx < end; idx++) {
+          const key = pending[idx];
+          const thumbCanvas = document.createElement('canvas');
+          this.stage.renderThumbnail(key, thumbCanvas);
+          this._presetCanvases.set(key, thumbCanvas);
+
+          const btn = this.buttons.get(key);
+          if (btn) {
+            btn.style.backgroundColor = '';
+            btn.prepend(thumbCanvas);
+          }
+          completed++;
+        }
+        onProgress?.(completed / total);
+        if (idx < pending.length) {
+          requestAnimationFrame(step);
+        } else {
+          resolve();
+        }
+      };
+      requestAnimationFrame(step);
+    });
   }
 
   _render() {
@@ -58,6 +104,8 @@ export class MiniStudyCards {
       const thumbCanvas = this._presetCanvases.get(key);
       if (thumbCanvas) {
         btn.appendChild(thumbCanvas);
+      } else {
+        btn.style.backgroundColor = preset.table?.topMistColor ?? '#f0ece2';
       }
       btn.appendChild(createStarIndicatorSVG());
 
@@ -71,52 +119,51 @@ export class MiniStudyCards {
       this.buttons.set(key, btn);
     }
 
-    // 2. Persistent user-saved custom study cards
-    for (const study of this.collection?.list() ?? []) {
-      const slot = document.createElement('div');
-      slot.className = 'study-card-slot';
+    // 2. Persistent user-saved custom study cards & '+' Save slot (hidden when showCustomSave is false)
+    if (this.showCustomSave && this.collection) {
+      for (const study of this.collection.list() ?? []) {
+        const slot = document.createElement('div');
+        slot.className = 'study-card-slot';
 
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'study-card study-card-custom';
-      btn.dataset.customId = study.id;
-      btn.setAttribute('aria-label', '打开保存的调饮作品');
-      btn.title = '打开保存的调饮作品';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'study-card study-card-custom';
+        btn.dataset.customId = study.id;
+        btn.setAttribute('aria-label', '打开保存的调饮作品');
+        btn.title = '打开保存的调饮作品';
 
-      const img = document.createElement('img');
-      img.src = study.thumbDataUrl;
-      img.alt = '';
-      img.draggable = false;
-      btn.append(img, createStarIndicatorSVG());
+        const img = document.createElement('img');
+        img.src = study.thumbDataUrl;
+        img.alt = '';
+        img.draggable = false;
+        btn.append(img, createStarIndicatorSVG());
 
-      btn.addEventListener('click', () => {
-        this.stage.sound?.unlock();
-        this.setActive(study.id);
-        this.onSelectCustom?.(study);
-      });
+        btn.addEventListener('click', () => {
+          this.stage.sound?.unlock();
+          this.setActive(study.id);
+          this.onSelectCustom?.(study);
+        });
 
-      const delBtn = document.createElement('button');
-      delBtn.type = 'button';
-      delBtn.className = 'study-card-delete';
-      delBtn.setAttribute('aria-label', '移除该收藏');
-      delBtn.title = '移除';
-      delBtn.textContent = '×';
-      delBtn.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.collection.remove(study.id);
-        if (this._activeId === study.id) {
-          this._activeId = '';
-        }
-        this._render();
-      });
+        const delBtn = document.createElement('button');
+        delBtn.type = 'button';
+        delBtn.className = 'study-card-delete';
+        delBtn.setAttribute('aria-label', '移除该收藏');
+        delBtn.title = '移除';
+        delBtn.textContent = '×';
+        delBtn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.collection.remove(study.id);
+          if (this._activeId === study.id) {
+            this._activeId = '';
+          }
+          this._render();
+        });
 
-      slot.append(btn, delBtn);
-      this.container.appendChild(slot);
-      this.buttons.set(study.id, btn);
-    }
+        slot.append(btn, delBtn);
+        this.container.appendChild(slot);
+        this.buttons.set(study.id, btn);
+      }
 
-    // 3. Hand-painted '+' Save Study slot
-    if (this.collection) {
       const saveBtn = document.createElement('button');
       saveBtn.type = 'button';
       saveBtn.className = 'save-card-btn';

@@ -21,7 +21,15 @@ const coverReopenBtn = document.getElementById('cover-reopen-btn');
 const signatureEl = document.querySelector('.signature-mark');
 const debugPanelEl = document.getElementById('debug-panel');
 
-const stage = new DrinkStage(stageCanvas, 'kiwi');
+let stage;
+try {
+  stage = new DrinkStage(stageCanvas, 'kiwi');
+} catch (err) {
+  window.__atelierLoader?.fail();
+  throw err;
+}
+
+window.__atelierLoader?.setProgress(70);
 const collection = new StudyCollection();
 
 const cursor = new PaperCursor(
@@ -38,6 +46,8 @@ stage.wobble.onStateChange({
 const palette = new IngredientPalette(paletteEl, stage);
 
 const cards = new MiniStudyCards(cardsContainer, stage, collection, {
+  showCustomSave: false,
+  deferCache: true,
   onSelectPreset: (presetKey) => {
     stage.loadPreset(presetKey, { animate: true });
     palette.syncFromState();
@@ -53,6 +63,7 @@ const entryOverlay = new EntryOverlay({
   reopenBtn: coverReopenBtn,
   appEl,
   stage,
+  initialOpen: false,
   onStarterChange: (starterKey) => {
     palette.syncFromState();
     cards.setActive(starterKey === 'empty' ? '' : starterKey);
@@ -129,5 +140,19 @@ window.addEventListener('resize', () => {
 
 syncLayout();
 stage.start();
+
+cards
+  .warmPresetThumbnails({
+    batchSize: 2,
+    onProgress: (frac) => {
+      window.__atelierLoader?.setProgress(70 + Math.round(frac * 28));
+    }
+  })
+  .then(() => {
+    window.__atelierLoader?.done();
+  })
+  .catch(() => {
+    window.__atelierLoader?.done();
+  });
 
 window.pastelStudio = { stage, cards, palette, entryOverlay, collection };

@@ -2,8 +2,8 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { DEFAULT_POSTFX, PRESETS, pastelColor } from '../config/presets.js';
 import { createCupRig } from './CupGeometry.js';
-import { createCupBackMaterial, createCupFrontMaterial } from './GlassMaterial.js';
-import { createMultiLayerLiquidVolume } from './LiquidGeometry.js';
+import { createCupBackMaterial, createCupFrontMaterial, syncGlassMaterialFromPreset, copyGlassUniforms } from './GlassMaterial.js';
+import { createMultiLayerLiquidVolume, MAX_FLOATERS } from './LiquidGeometry.js';
 import { createPourStream } from './PourStream.js';
 import { createTableBackdrop } from './TableBackdrop.js';
 import { createSparkleField } from './SparkleField.js';
@@ -107,9 +107,22 @@ export class DrinkStage {
     this.table = null;
     this.sparkles = null;
     this.cupRig = null;
-    this.cupBackMat = null;
-    this.cupFrontMat = null;
-    this.lidRimMat = null;
+    this.cupBackMat = createCupBackMaterial(this.preset);
+    this.cupFrontMat = createCupFrontMaterial(this.preset, false);
+    this.lidRimMat = createCupFrontMaterial(this.preset, true);
+
+    this._outBackMat = createCupBackMaterial(this.preset);
+    this._outFrontMat = createCupFrontMaterial(this.preset, false);
+    this._outLidMat = createCupFrontMaterial(this.preset, true);
+    this._outLiquidMat = this.liquidVolume.material.clone();
+    this._outLiquidMat.customProgramCacheKey = this.liquidVolume.material.customProgramCacheKey;
+    this._outLiquidMat.uniforms.uLayerTops.value = new Float32Array(this.liquidVolume.material.uniforms.uLayerTops.value);
+    this._outLiquidMat.uniforms.uLayerCreams.value = new Float32Array(this.liquidVolume.material.uniforms.uLayerCreams.value);
+    this._outLiquidMat.uniforms.uLayerColors.value = this.liquidVolume.material.uniforms.uLayerColors.value.map((c) => c.clone());
+    this._outLiquidMat.uniforms.uLayerAbsorbs.value = this.liquidVolume.material.uniforms.uLayerAbsorbs.value.map((c) => c.clone());
+    this._outLiquidMat.uniforms.uFloaters.value = Array.from({ length: MAX_FLOATERS }, () => new THREE.Vector4(99, 99, 0.001, 0));
+
+    this._floaterBuf = Array.from({ length: MAX_FLOATERS }, () => new THREE.Vector4(99, 99, 0.001, 0));
 
     this._cupSquish = 0;
     this._cupSquishVel = 0;
@@ -196,14 +209,11 @@ export class DrinkStage {
       this.cupRoot.remove(this.cupRig.group);
       this.cupRig.dispose();
     }
-    this.cupBackMat?.dispose();
-    this.cupFrontMat?.dispose();
-    this.lidRimMat?.dispose();
 
     this.cupRig = createCupRig(cupType);
-    this.cupBackMat = createCupBackMaterial(this.preset);
-    this.cupFrontMat = createCupFrontMaterial(this.preset, false);
-    this.lidRimMat = createCupFrontMaterial(this.preset, true);
+    syncGlassMaterialFromPreset(this.cupBackMat, this.preset, false);
+    syncGlassMaterialFromPreset(this.cupFrontMat, this.preset, true);
+    syncGlassMaterialFromPreset(this.lidRimMat, this.preset, true);
 
     this.cupRig.cupBackMesh.material = this.cupBackMat;
     this.cupRig.cupFrontMesh.material = this.cupFrontMat;
@@ -251,7 +261,9 @@ export class DrinkStage {
 
   loadPreset(presetKey, { animate = false, withPop = false } = {}) {
     if (animate && this.cupRig) {
-      this._startCupSwap(() => this._applyPresetNow(presetKey, { instantTable: false, withPop: false }));
+      this._startCupSwap(() => this._applyPresetNow(presetKey, { instantTable: false, withPop: false }), {
+        detachToppings: true
+      });
       return;
     }
     this._finishCupSwapImmediately();
@@ -304,7 +316,7 @@ export class DrinkStage {
   }
 
   toggleCupType({ animate = true } = {}) {
-    const order = ['bulky', 'deli', 'tulip', 'jar'];
+    const order = ['bulky', 'deli', 'tulip', 'jar', 'coupe', 'ribbed', 'goblet', 'bubble', 'chalice'];
     const nextCupType = order[(order.indexOf(this.drinkState.cupType) + 1) % order.length];
 
     const applyCupChange = () => {
@@ -325,7 +337,7 @@ export class DrinkStage {
     };
 
     if (animate && this.cupRig) {
-      this._startCupSwap(applyCupChange);
+      this._startCupSwap(applyCupChange, { detachToppings: false });
       return nextCupType;
     }
 
@@ -366,56 +378,62 @@ export class DrinkStage {
     this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity);
   }
 
-  _createOutgoingSnapshot() {
+  _createOutgoingSnapshot({ detachToppings = false } = {}) {
     const group = new THREE.Group();
     group.name = 'OutgoingCupSnapshot';
     group.position.set(this.wobble.cupPos.x, 0, this.wobble.cupPos.y);
     this._applySquishScale(group, this._cupSquish);
 
-    // Move old cup rig cleanly out of cupRoot so _rebuildCupGeometry builds the new one cleanly
+    // Move old cup rig cleanly out of cupRoot and assign preallocated outgoing materials
     const oldRig = this.cupRig;
-    const backMat = this.cupBackMat;
-    const frontMat = this.cupFrontMat;
-    const lidMat = this.lidRimMat;
-
     this.cupRoot.remove(oldRig.group);
     group.add(oldRig.group);
     this.cupRig = null;
-    this.cupBackMat = null;
-    this.cupFrontMat = null;
-    this.lidRimMat = null;
+
+    copyGlassUniforms(this.cupBackMat, this._outBackMat, false);
+    copyGlassUniforms(this.cupFrontMat, this._outFrontMat, true);
+    copyGlassUniforms(this.lidRimMat, this._outLidMat, true);
+
+    oldRig.cupBackMesh.material = this._outBackMat;
+    oldRig.cupFrontMesh.material = this._outFrontMat;
+    oldRig.lidRimMesh.material = this._outLidMat;
 
     let liquidMat = null;
     if (this.liquidVolume.mesh.visible) {
-      liquidMat = this.liquidVolume.material.clone();
-      // Deep-copy scalar/color arrays so uniform mutations on the new drink cannot affect outgoing drink
-      liquidMat.uniforms.uLayerTops.value = new Float32Array(this.liquidVolume.material.uniforms.uLayerTops.value);
-      liquidMat.uniforms.uLayerCreams.value = new Float32Array(this.liquidVolume.material.uniforms.uLayerCreams.value);
-      liquidMat.uniforms.uLayerColors.value = this.liquidVolume.material.uniforms.uLayerColors.value.map((c) => c.clone());
-      liquidMat.uniforms.uLayerAbsorbs.value = this.liquidVolume.material.uniforms.uLayerAbsorbs.value.map((c) => c.clone());
+      this.liquidVolume.copyUniformsTo(this._outLiquidMat);
+      liquidMat = this._outLiquidMat;
       const oldLiquidMesh = new THREE.Mesh(this.liquidVolume.mesh.geometry, liquidMat);
       oldLiquidMesh.layers.set(2);
       group.add(oldLiquidMesh);
     }
 
-    const toppingMats = [];
-    for (const item of this.toppingSystem.items) {
-      const m = item.material.clone();
-      const cloneMesh = new THREE.Mesh(item.geometry, m);
-      cloneMesh.layers.set(0);
-      cloneMesh.position.copy(item.mesh.position);
-      cloneMesh.rotation.copy(item.mesh.rotation);
-      cloneMesh.scale.copy(item.mesh.scale);
-      group.add(cloneMesh);
-      toppingMats.push(m);
+    let toppingMats = [];
+    if (detachToppings) {
+      const detached = this.toppingSystem.detachMeshesForOutgoing();
+      for (const mesh of detached.meshes) {
+        group.add(mesh);
+      }
+      toppingMats = detached.materials;
+    } else {
+      for (const item of this.toppingSystem.items) {
+        const m = item.material.clone();
+        m.customProgramCacheKey = item.material.customProgramCacheKey;
+        const cloneMesh = new THREE.Mesh(item.geometry, m);
+        cloneMesh.layers.set(0);
+        cloneMesh.position.copy(item.mesh.position);
+        cloneMesh.rotation.copy(item.mesh.rotation);
+        cloneMesh.scale.copy(item.mesh.scale);
+        group.add(cloneMesh);
+        toppingMats.push(m);
+      }
     }
 
     return {
       group,
       rig: oldRig,
-      backMat,
-      frontMat,
-      lidMat,
+      backMat: this._outBackMat,
+      frontMat: this._outFrontMat,
+      lidMat: this._outLidMat,
       liquidMat,
       toppingMats,
       outerR: oldRig.cavity.outerRadiusTop,
@@ -432,10 +450,6 @@ export class DrinkStage {
     if (!outgoing) return;
     this.scene.remove(outgoing.group);
     outgoing.rig?.dispose();
-    outgoing.backMat?.dispose();
-    outgoing.frontMat?.dispose();
-    outgoing.lidMat?.dispose();
-    outgoing.liquidMat?.dispose();
     for (const m of outgoing.toppingMats) {
       m.dispose();
     }
@@ -464,7 +478,7 @@ export class DrinkStage {
     }
   }
 
-  _startCupSwap(applyNewStateFn) {
+  _startCupSwap(applyNewStateFn, { detachToppings = true } = {}) {
     if (this._cupSwap?.active) {
       this._finishCupSwapImmediately();
     }
@@ -483,7 +497,11 @@ export class DrinkStage {
 
     const oldStartX = this.wobble.cupPos.x;
     const oldStartZ = this.wobble.cupPos.y;
-    const outgoing = this._createOutgoingSnapshot();
+    const outgoing = this._createOutgoingSnapshot({ detachToppings });
+    // Immediate frame-1 kinetic anticipation so old cup never appears frozen
+    outgoing.wobbleVel.x -= rightDir.x * 1.8;
+    outgoing.wobbleVel.y -= rightDir.z * 1.8;
+    outgoing.squishVel -= 1.2;
     this.scene.add(outgoing.group);
 
     this._cupSquish = -0.06;
@@ -496,7 +514,7 @@ export class DrinkStage {
     applyNewStateFn();
 
     const contactDist = Math.max(1.42, (outgoing.outerR + this.cupRig.cavity.outerRadiusTop) * 0.90);
-    const startOffset = 3.85;
+    const startOffset = 2.48;
     this.wobble.cupPos.set(rightDir.x * startOffset, rightDir.z * startOffset);
     this.wobble.cupVel.set(0, 0);
     this.wobble.targetPos.set(0, 0);
@@ -512,7 +530,7 @@ export class DrinkStage {
       oldStartX,
       oldStartZ,
       oldOffset: 0,
-      oldVel: 0,
+      oldVel: -1.65,
       newOffset: startOffset,
       newVel: 0,
       outgoing
@@ -523,7 +541,7 @@ export class DrinkStage {
     const swap = this._cupSwap;
     if (!swap || !swap.active) return;
 
-    const stepDt = Math.min(dt, 0.04);
+    const stepDt = Math.min(dt, 0.028);
     swap.t += stepDt;
 
     const out = swap.outgoing;
@@ -531,16 +549,16 @@ export class DrinkStage {
     const rdz = swap.rightDir.z;
 
     if (!swap.bumped) {
-      const u = THREE.MathUtils.clamp(swap.t / 0.19, 0, 1);
-      swap.newOffset = THREE.MathUtils.lerp(3.85, swap.contactDist, Math.pow(u, 1.32));
+      const u = THREE.MathUtils.clamp(swap.t / 0.11, 0, 1);
+      swap.newOffset = THREE.MathUtils.lerp(2.48, swap.contactDist, Math.pow(u, 1.15));
       this.wobble.cupTilt.set(rdx * 0.20 * u, rdz * 0.20 * u);
       this._cupSquish = -0.10 * Math.sin(u * Math.PI * 0.75);
     }
 
-    if (swap.t >= 0.19 && !swap.bumped) {
+    if (swap.t >= 0.11 && !swap.bumped) {
       swap.bumped = true;
-      swap.oldVel = -13.4;
-      swap.newVel = -6.4;
+      swap.oldVel = -12.6;
+      swap.newVel = -5.8;
       this.sound.playCupBonk();
 
       // Old cup receives energetic shove leftward + tall impact squish + wild jelly slosh
@@ -561,29 +579,31 @@ export class DrinkStage {
 
     if (swap.bumped) {
       swap.oldVel *= Math.exp(-0.75 * stepDt);
-      swap.oldOffset += swap.oldVel * stepDt;
-
       // Underdamped spring glides new cup into center with joyful overshoot
       const acc = (0 - swap.newOffset) * 108.0 - swap.newVel * 8.4;
       swap.newVel += acc * stepDt;
       swap.newOffset += swap.newVel * stepDt;
+    }
 
-      // Keep wobble/tilt springs active for outgoing snapshot
-      const oxa = -out.wobble.x * 165.0 - out.wobbleVel.x * 2.5;
-      const oza = -out.wobble.y * 165.0 - out.wobbleVel.y * 2.5;
-      out.wobbleVel.x += oxa * stepDt;
-      out.wobbleVel.y += oza * stepDt;
-      out.wobble.x = THREE.MathUtils.clamp(out.wobble.x + out.wobbleVel.x * stepDt, -0.78, 0.78);
-      out.wobble.y = THREE.MathUtils.clamp(out.wobble.y + out.wobbleVel.y * stepDt, -0.78, 0.78);
+    // Immediate continuous drift + wobble/tilt/squish integration on outgoing cup from frame 1
+    swap.oldOffset += swap.oldVel * stepDt;
 
-      const ttx = THREE.MathUtils.clamp(-rdx * swap.oldVel * 0.032, -0.30, 0.30);
-      const ttz = THREE.MathUtils.clamp(-rdz * swap.oldVel * 0.032, -0.30, 0.30);
-      out.tiltVel.x += ((ttx - out.tilt.x) * 120.0 - out.tiltVel.x * 11.0) * stepDt;
-      out.tiltVel.y += ((ttz - out.tilt.y) * 120.0 - out.tiltVel.y * 11.0) * stepDt;
-      out.tilt.x += out.tiltVel.x * stepDt;
-      out.tilt.y += out.tiltVel.y * stepDt;
+    const oxa = -out.wobble.x * 165.0 - out.wobbleVel.x * 2.5;
+    const oza = -out.wobble.y * 165.0 - out.wobbleVel.y * 2.5;
+    out.wobbleVel.x += oxa * stepDt;
+    out.wobbleVel.y += oza * stepDt;
+    out.wobble.x = THREE.MathUtils.clamp(out.wobble.x + out.wobbleVel.x * stepDt, -0.78, 0.78);
+    out.wobble.y = THREE.MathUtils.clamp(out.wobble.y + out.wobbleVel.y * stepDt, -0.78, 0.78);
 
-      this._stepSquishSpring(out, 'squish', 'squishVel', stepDt, 230.0, 8.4);
+    const ttx = THREE.MathUtils.clamp(-rdx * swap.oldVel * 0.032, -0.30, 0.30);
+    const ttz = THREE.MathUtils.clamp(-rdz * swap.oldVel * 0.032, -0.30, 0.30);
+    out.tiltVel.x += ((ttx - out.tilt.x) * 120.0 - out.tiltVel.x * 11.0) * stepDt;
+    out.tiltVel.y += ((ttz - out.tilt.y) * 120.0 - out.tiltVel.y * 11.0) * stepDt;
+    out.tilt.x += out.tiltVel.x * stepDt;
+    out.tilt.y += out.tiltVel.y * stepDt;
+
+    this._stepSquishSpring(out, 'squish', 'squishVel', stepDt, 230.0, 8.4);
+    if (swap.bumped) {
       this._stepSquishSpring(this, '_cupSquish', '_cupSquishVel', stepDt, 230.0, 8.4);
     }
 
@@ -598,6 +618,9 @@ export class DrinkStage {
       mat.uniforms.uWobble.value.copy(out.wobble);
       mat.uniforms.uCupTilt.value.copy(out.tilt);
       mat.uniforms.uTime.value = elapsed;
+      if (mat.uniforms.uCupPos) {
+        mat.uniforms.uCupPos.value.set(oldX, oldZ);
+      }
     }
 
     // Position new live cup (this.cupRoot) & sync wobble targetPos for tilt acceleration cues
@@ -613,7 +636,7 @@ export class DrinkStage {
       this.table.material.uniforms.uCup2ShadowStrength.value = 0.48 * Math.max(0, 1 - Math.abs(swap.oldOffset) / 4.6);
     }
 
-    if (swap.oldOffset <= -4.9 || swap.t >= 0.72) {
+    if (swap.oldOffset <= -4.6 || swap.t >= 0.64) {
       this._disposeOutgoingSnapshot(out);
       if (this.table) {
         this.table.material.uniforms.uCup2ShadowStrength.value = 0.0;
@@ -634,7 +657,7 @@ export class DrinkStage {
     this._startCupSwap(() => {
       this._rebuildCupGeometry(this.drinkState.cupType);
       this._clearContentsNow();
-    });
+    }, { detachToppings: true });
   }
 
   shakeCup() {
@@ -688,11 +711,14 @@ export class DrinkStage {
     if (this.lidRimMat) {
       this.lidRimMat.uniforms.uResolution.value.set(w, h);
     }
-    if (this._cupSwap?.outgoing) {
-      const out = this._cupSwap.outgoing;
-      out.frontMat?.uniforms.uResolution.value.set(w, h);
-      out.lidMat?.uniforms.uResolution.value.set(w, h);
-      out.liquidMat?.uniforms.uResolution.value.set(w, h);
+    if (this._outFrontMat) {
+      this._outFrontMat.uniforms.uResolution.value.set(w, h);
+    }
+    if (this._outLidMat) {
+      this._outLidMat.uniforms.uResolution.value.set(w, h);
+    }
+    if (this._outLiquidMat) {
+      this._outLiquidMat.uniforms.uResolution.value.set(w, h);
     }
   }
 
@@ -849,6 +875,23 @@ export class DrinkStage {
     return canvas;
   }
 
+  _computeSurfaceState() {
+    const optical = this.drinkState.getOpticalSummary();
+    const baseFill = this.drinkState.getFillLevel();
+    const dispBonus = baseFill > 0.005 ? this.toppingSystem.getDisplacementFill() : 0;
+    const effectiveFill = baseFill > 0.005 ? Math.min(0.89, baseFill + dispBonus) : 0;
+    const shaderFill = baseFill >= 0.014 ? Math.min(0.89, 0.02 + baseFill + dispBonus) : 0;
+    const waterSurfaceY = shaderFill * this.cupRig.cavity.height;
+    return { optical, baseFill, dispBonus, effectiveFill, shaderFill, waterSurfaceY };
+  }
+
+  _syncFloatersToLiquid(shaderFill, waterSurfaceY) {
+    const flCount = shaderFill > 0
+      ? this.toppingSystem.fillSurfaceFloaters(this._floaterBuf, waterSurfaceY, MAX_FLOATERS)
+      : 0;
+    this.liquidVolume.setFloaters(flCount, this._floaterBuf);
+  }
+
   renderThumbnail(presetKey, targetCanvas) {
     this._finishCupSwapImmediately();
     const prevKey = this.activePresetKey;
@@ -867,14 +910,21 @@ export class DrinkStage {
     this.wobble.wobble.set(0, 0);
     this.wobble.cupTilt.set(0, 0);
     this._syncMotionUniforms(0.4);
-    const thumbOptical = this.drinkState.getOpticalSummary();
+    const thumbSurface = this._computeSurfaceState();
     this.toppingSystem.update(0.016, {
       cavity: this.cupRig.cavity,
-      fillLevel: this.drinkState.getFillLevel(),
-      liquidCreaminess: thumbOptical.creaminess ?? 0,
+      fillLevel: thumbSurface.effectiveFill,
+      liquidCreaminess: thumbSurface.optical.creaminess ?? 0,
       wobbleController: this.wobble,
-      jellyTint: thumbOptical.jellyTint
+      jellyTint: thumbSurface.optical.jellyTint,
+      waterSurfaceY: thumbSurface.waterSurfaceY,
+      hasLiquidOverride: thumbSurface.shaderFill > 0,
+      surfaceColor: thumbSurface.optical.surfaceColor,
+      surfaceAbsorb: thumbSurface.optical.surfaceAbsorb,
+      surfaceCream: thumbSurface.optical.surfaceCream,
+      cupPos: this.wobble.cupPos
     });
+    this._syncFloatersToLiquid(thumbSurface.shaderFill, thumbSurface.waterSurfaceY);
 
     const rendered = this._captureOffscreenSquareCanvas(180, {
       useCurrentCameraAngle: false,
@@ -903,12 +953,15 @@ export class DrinkStage {
     this.table.updatePreset(prevPreset, this.cupRig.cavity);
     this.sparkles.updatePreset(prevPreset);
     this.postFX.setParam('paperColor', prevPreset.paperColor);
-    this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity);
+    const restoredDisp = this.drinkState.getFillLevel() > 0.005 ? this.toppingSystem.getDisplacementFill() : 0;
+    this.liquidVolume.syncFromDrinkState(this.drinkState, this.cupRig.cavity, restoredDisp);
     this.table.updateLiveDrinkMood(this.drinkState.getOpticalSummary(), 0, true);
     this.cupRoot.position.copy(prevPos);
     this.cupRoot.scale.copy(prevScale);
     this.wobble.wobble.copy(prevWobble);
     this.wobble.cupTilt.copy(prevTilt);
+    const restoredSurface = this._computeSurfaceState();
+    this._syncFloatersToLiquid(restoredSurface.shaderFill, restoredSurface.waterSurfaceY);
     if (prevStirActive) this.setStirMode(true);
   }
 
@@ -1003,7 +1056,9 @@ export class DrinkStage {
   restoreCustomStudy(study, { animate = true } = {}) {
     if (!study?.drinkSnap) return;
     if (animate && this.cupRig) {
-      this._startCupSwap(() => this._applyCustomStudyNow(study, { instantTable: false, withPop: false }));
+      this._startCupSwap(() => this._applyCustomStudyNow(study, { instantTable: false, withPop: false }), {
+        detachToppings: true
+      });
       return;
     }
     this._finishCupSwapImmediately();
@@ -1088,10 +1143,7 @@ export class DrinkStage {
         this.drinkState.addMotionMixing(motionSpeed, dt);
       }
 
-      const optical = this.drinkState.getOpticalSummary();
-      const baseFill = this.drinkState.getFillLevel();
-      const dispBonus = baseFill > 0.005 ? this.toppingSystem.getDisplacementFill() : 0;
-      const effectiveFill = baseFill > 0.005 ? Math.min(0.89, baseFill + dispBonus) : 0;
+      const { optical, dispBonus, effectiveFill, shaderFill, waterSurfaceY } = this._computeSurfaceState();
 
       this.sound.updatePour(pourInfo.isPouring, effectiveFill / 0.88, optical.creaminess ?? 0);
 
@@ -1129,6 +1181,12 @@ export class DrinkStage {
         liquidCreaminess: optical.creaminess ?? 0,
         wobbleController: this.wobble,
         jellyTint: optical.jellyTint,
+        waterSurfaceY,
+        hasLiquidOverride: shaderFill > 0,
+        surfaceColor: optical.surfaceColor,
+        surfaceAbsorb: optical.surfaceAbsorb,
+        surfaceCream: optical.surfaceCream,
+        cupPos: this.wobble.cupPos,
         stirState,
         onSplash: (x, z, str) => this.drinkState.triggerSplash(x, z, str),
         onToppingImpact: (type, hasLiq) => this.sound.playToppingSplash(type, hasLiq),
@@ -1138,6 +1196,7 @@ export class DrinkStage {
         },
         onFizzBubble: (x, y, z, variant) => this.poppingFX.emitFizzBubble(x, y, z, variant)
       });
+      this._syncFloatersToLiquid(shaderFill, waterSurfaceY);
 
       const surfaceY = Math.max(0.05, effectiveFill * this.cupRig.cavity.height);
       const fizz = this.drinkState.getFizzProfile();
@@ -1190,6 +1249,13 @@ export class DrinkStage {
     this.blitGeo.dispose();
     this.blitMat.dispose();
     this.cupRig?.dispose();
+    this.cupBackMat?.dispose();
+    this.cupFrontMat?.dispose();
+    this.lidRimMat?.dispose();
+    this._outBackMat?.dispose();
+    this._outFrontMat?.dispose();
+    this._outLidMat?.dispose();
+    this._outLiquidMat?.dispose();
     this.table?.dispose();
     this.sparkles?.dispose();
     this.renderer.dispose();

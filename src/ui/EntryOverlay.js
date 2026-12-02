@@ -28,7 +28,7 @@ const STARTERS = [
 ];
 
 export class EntryOverlay {
-  constructor({ coverEl, reopenBtn, appEl, stage, onStarterChange, onEnter }) {
+  constructor({ coverEl, reopenBtn, appEl, stage, onStarterChange, onEnter, initialOpen = false }) {
     this.coverEl = coverEl;
     this.reopenBtn = reopenBtn;
     this.appEl = appEl;
@@ -36,12 +36,23 @@ export class EntryOverlay {
     this.onStarterChange = onStarterChange;
     this.onEnter = onEnter;
 
-    this.isOpen = true;
+    this.isOpen = Boolean(initialOpen);
     this.selectedStarter = 'kiwi';
     this.starterButtons = new Map();
 
     this._build();
     this._bindEvents();
+
+    if (!this.isOpen) {
+      this.appEl?.classList.remove('is-entry');
+      if (this.coverEl) {
+        this.coverEl.setAttribute('aria-hidden', 'true');
+        this.coverEl.hidden = true;
+      }
+      if (this.reopenBtn) {
+        this.reopenBtn.hidden = true;
+      }
+    }
   }
 
   _build() {
@@ -242,7 +253,10 @@ export class EntryOverlay {
   open() {
     this.isOpen = true;
     this.appEl.classList.add('is-entry');
-    this.coverEl.removeAttribute('aria-hidden');
+    if (this.coverEl) {
+      this.coverEl.hidden = false;
+      this.coverEl.removeAttribute('aria-hidden');
+    }
   }
 
   dispose() {

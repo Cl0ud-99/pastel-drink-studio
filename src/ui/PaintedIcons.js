@@ -959,6 +959,187 @@ export function renderToolIconCanvas(canvas, toolId) {
     return;
   }
 
+  if (toolId === 'cup_coupe') {
+    paintGouacheDab(ctx, cx, cy + 2, 30, 26, -0.06, '#f5ddb8', rand, { noShadow: true, hiAlpha: 0.42 });
+    ctx.save();
+    // Wide scalloped vintage lotus goblet + pedestal crystal foot
+    ctx.beginPath();
+    ctx.moveTo(22, 30);
+    ctx.quadraticCurveTo(23, 58, 49, 71);
+    ctx.quadraticCurveTo(51, 78, 36, 86);
+    ctx.lineTo(76, 86);
+    ctx.quadraticCurveTo(61, 78, 63, 71);
+    ctx.quadraticCurveTo(89, 58, 90, 30);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(252, 238, 214, 0.74)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Scalloped bowl highlight flutes & wide rim ellipse
+    paintBrushStroke(ctx, 34, 40, 44, 63, 1.8, 'rgba(255, 253, 248, 0.88)', rand, 0.5);
+    paintBrushStroke(ctx, 56, 39, 56, 65, 1.5, 'rgba(155, 118, 86, 0.34)', rand, 0.5);
+    paintBrushStroke(ctx, 76, 40, 66, 63, 1.6, 'rgba(155, 118, 86, 0.30)', rand, 0.5);
+
+    ctx.beginPath();
+    ctx.ellipse(cx, 30, 34, 7.5, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 251, 242, 0.80)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+    applyColdPressGrain(ctx, size, size, rand, { grainAmp: 15, fleckCount: 2 });
+    return;
+  }
+
+  if (toolId === 'cup_ribbed') {
+    paintGouacheDab(ctx, cx, cy + 4, 28, 27, 0.04, '#e4d2bc', rand, { noShadow: true, hiAlpha: 0.42 });
+    ctx.save();
+    // Tall straight cafe stepped ribbed glass with cinched lower foot
+    ctx.beginPath();
+    ctx.moveTo(33, 25);
+    ctx.lineTo(79, 25);
+    ctx.lineTo(77, 65);
+    ctx.quadraticCurveTo(72, 70, 71, 75);
+    ctx.lineTo(69, 86);
+    ctx.quadraticCurveTo(56, 90, 43, 86);
+    ctx.lineTo(41, 75);
+    ctx.quadraticCurveTo(40, 70, 35, 65);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(244, 232, 216, 0.74)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Vertical crystal ribs & rim ellipse
+    paintBrushStroke(ctx, 43, 33, 44, 63, 1.8, 'rgba(255, 253, 249, 0.88)', rand, 0.45);
+    paintBrushStroke(ctx, 52, 33, 52, 64, 1.4, 'rgba(132, 108, 86, 0.36)', rand, 0.45);
+    paintBrushStroke(ctx, 61, 33, 61, 64, 1.4, 'rgba(132, 108, 86, 0.34)', rand, 0.45);
+    paintBrushStroke(ctx, 70, 33, 69, 63, 1.5, 'rgba(132, 108, 86, 0.30)', rand, 0.45);
+
+    ctx.beginPath();
+    ctx.ellipse(cx, 25, 23, 6.2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 250, 244, 0.80)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+    applyColdPressGrain(ctx, size, size, rand, { grainAmp: 15, fleckCount: 2 });
+    return;
+  }
+
+  if (toolId === 'cup_goblet') {
+    paintGouacheDab(ctx, cx, cy + 2, 29, 28, -0.05, '#c8cbf2', rand, { noShadow: true, hiAlpha: 0.44 });
+    ctx.save();
+    // Dramatic 6-faceted hourglass crystal goblet + pedestal foot
+    ctx.beginPath();
+    ctx.moveTo(28, 25);
+    ctx.lineTo(35, 51);
+    ctx.lineTo(48, 66);
+    ctx.lineTo(46, 77);
+    ctx.lineTo(36, 87);
+    ctx.lineTo(76, 87);
+    ctx.lineTo(66, 77);
+    ctx.lineTo(64, 66);
+    ctx.lineTo(77, 51);
+    ctx.lineTo(84, 25);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(222, 226, 252, 0.74)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    // Faceted prism ridge lines & top rim ellipse
+    paintBrushStroke(ctx, 43, 32, 51, 64, 1.7, 'rgba(255, 254, 255, 0.90)', rand, 0.45);
+    paintBrushStroke(ctx, 69, 32, 61, 64, 1.6, 'rgba(92, 98, 168, 0.42)', rand, 0.45);
+    ctx.beginPath();
+    ctx.ellipse(cx, 25, 28, 6.8, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(246, 248, 255, 0.82)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+    applyColdPressGrain(ctx, size, size, rand, { grainAmp: 15, fleckCount: 2 });
+    return;
+  }
+
+  if (toolId === 'cup_bubble') {
+    paintGouacheDab(ctx, cx, cy + 3, 30, 27, 0.05, '#f8c6da', rand, { noShadow: true, hiAlpha: 0.44 });
+    ctx.save();
+    // Playful double-bulb undulating cloud wave glass
+    ctx.beginPath();
+    ctx.moveTo(34, 26);
+    ctx.quadraticCurveTo(22, 41, 37, 54);
+    ctx.quadraticCurveTo(22, 70, 36, 85);
+    ctx.quadraticCurveTo(56, 91, 76, 85);
+    ctx.quadraticCurveTo(90, 70, 75, 54);
+    ctx.quadraticCurveTo(90, 41, 78, 26);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(252, 224, 236, 0.74)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    paintBrushStroke(ctx, 35, 38, 39, 49, 2.8, 'rgba(255, 254, 252, 0.88)', rand, 0.55);
+    paintBrushStroke(ctx, 34, 64, 39, 78, 3.0, 'rgba(255, 254, 252, 0.88)', rand, 0.55);
+    ctx.beginPath();
+    ctx.ellipse(cx, 26, 22, 6.0, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 248, 252, 0.82)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+    applyColdPressGrain(ctx, size, size, rand, { grainAmp: 15, fleckCount: 2 });
+    return;
+  }
+
+  if (toolId === 'cup_chalice') {
+    paintGouacheDab(ctx, cx, cy + 2, 32, 24, -0.04, '#fce0b2', rand, { noShadow: true, hiAlpha: 0.44 });
+    ctx.save();
+    // Ultra-wide low 8-petal ruffled sundae crown bowl + short pedestal foot
+    ctx.beginPath();
+    ctx.moveTo(18, 34);
+    ctx.quadraticCurveTo(22, 58, 46, 69);
+    ctx.quadraticCurveTo(48, 78, 36, 86);
+    ctx.lineTo(76, 86);
+    ctx.quadraticCurveTo(64, 78, 66, 69);
+    ctx.quadraticCurveTo(90, 58, 94, 34);
+    ctx.closePath();
+    ctx.fillStyle = 'rgba(255, 236, 204, 0.76)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.5;
+    ctx.lineJoin = 'round';
+    ctx.stroke();
+
+    paintBrushStroke(ctx, 31, 44, 42, 64, 1.8, 'rgba(255, 254, 248, 0.90)', rand, 0.5);
+    paintBrushStroke(ctx, 56, 43, 56, 65, 1.5, 'rgba(180, 108, 62, 0.34)', rand, 0.5);
+    paintBrushStroke(ctx, 81, 44, 70, 64, 1.6, 'rgba(180, 108, 62, 0.30)', rand, 0.5);
+
+    ctx.beginPath();
+    ctx.ellipse(cx, 34, 38, 8.2, 0, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255, 250, 238, 0.82)';
+    ctx.fill();
+    ctx.strokeStyle = ink;
+    ctx.lineWidth = 2.2;
+    ctx.stroke();
+    ctx.restore();
+    applyColdPressGrain(ctx, size, size, rand, { grainAmp: 15, fleckCount: 2 });
+    return;
+  }
+
   if (toolId === 'stir') {
     // Soft aqua swirl pool & tilted glass rod with rose finial bead
     paintGouacheDab(ctx, cx, cy + 12, 31, 20, -0.05, '#c9efe7', rand, { noShadow: true, hiAlpha: 0.42 });

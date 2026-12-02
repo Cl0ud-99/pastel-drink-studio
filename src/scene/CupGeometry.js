@@ -101,6 +101,151 @@ function createProfileSpec(cupType) {
     };
   }
 
+  if (cupType === 'coupe') {
+    const height = 1.36;
+    const getInnerRadius = (y) => {
+      const t = THREE.MathUtils.clamp(y / height, 0, 1);
+      if (t < 0.14) {
+        const b = t / 0.14;
+        return 0.40 + 0.08 * Math.sin(b * Math.PI * 0.5);
+      }
+      const w = (t - 0.14) / 0.86;
+      return 0.48 + 0.54 * Math.pow(Math.max(w, 1e-4), 0.62) + Math.sin(w * Math.PI) * 0.055;
+    };
+    const getPolygonScale = (angle, yNorm = 0.5) => {
+      const yn = THREE.MathUtils.clamp(yNorm, 0, 1);
+      const waveMask = THREE.MathUtils.smoothstep(yn, 0.30, 0.90);
+      return 1.0 + 0.024 * waveMask * Math.cos(angle * 10.0);
+    };
+    return {
+      cupType,
+      height,
+      minY: 0.025,
+      maxY: height - 0.03,
+      outerRadiusTop: 1.08,
+      wallThickness: 0.022,
+      getInnerRadius,
+      getPolygonScale
+    };
+  }
+
+  if (cupType === 'ribbed') {
+    const height = 1.66;
+    const getInnerRadius = (y) => {
+      const t = THREE.MathUtils.clamp(y / height, 0, 1);
+      if (t < 0.08) {
+        const b = t / 0.08;
+        return 0.50 + 0.07 * Math.sin(b * Math.PI * 0.5);
+      }
+      if (t < 0.28) {
+        const w1 = (t - 0.08) / 0.20;
+        return THREE.MathUtils.lerp(0.57, 0.71, THREE.MathUtils.smoothstep(w1, 0.0, 1.0));
+      }
+      const w2 = (t - 0.28) / 0.72;
+      return THREE.MathUtils.lerp(0.71, 0.77, w2);
+    };
+    const getPolygonScale = (angle, yNorm = 0.5) => {
+      const yn = THREE.MathUtils.clamp(yNorm, 0, 1);
+      const ribMask = THREE.MathUtils.smoothstep(yn, 0.24, 0.34)
+        * (1.0 - THREE.MathUtils.smoothstep(yn, 0.90, 0.99));
+      return 1.0 + 0.026 * ribMask * Math.cos(angle * 16.0);
+    };
+    return {
+      cupType,
+      height,
+      minY: 0.025,
+      maxY: height - 0.03,
+      outerRadiusTop: 0.82,
+      wallThickness: 0.024,
+      getInnerRadius,
+      getPolygonScale
+    };
+  }
+
+  if (cupType === 'goblet') {
+    const height = 1.78;
+    const getInnerRadius = (y) => {
+      const t = THREE.MathUtils.clamp(y / height, 0, 1);
+      if (t < 0.09) {
+        const b = t / 0.09;
+        return 0.42 + 0.08 * Math.sin(b * Math.PI * 0.5);
+      }
+      if (t < 0.30) {
+        const w1 = (t - 0.09) / 0.21;
+        return THREE.MathUtils.lerp(0.50, 0.42, w1) - Math.sin(w1 * Math.PI) * 0.09;
+      }
+      const w2 = (t - 0.30) / 0.70;
+      return 0.42 + 0.52 * Math.pow(Math.max(w2, 1e-4), 0.72) + Math.sin(w2 * Math.PI) * 0.07;
+    };
+    const getPolygonScale = (angle, yNorm = 0.5) => {
+      const roundness = THREE.MathUtils.lerp(0.56, 0.22, THREE.MathUtils.clamp(yNorm, 0, 1));
+      return getPolygonFactor(angle + 0.15, 6, roundness);
+    };
+    return {
+      cupType,
+      height,
+      minY: 0.025,
+      maxY: height - 0.03,
+      outerRadiusTop: 1.02,
+      wallThickness: 0.022,
+      getInnerRadius,
+      getPolygonScale
+    };
+  }
+
+  if (cupType === 'bubble') {
+    const height = 1.54;
+    const getInnerRadius = (y) => {
+      const t = THREE.MathUtils.clamp(y / height, 0, 1);
+      if (t < 0.10) {
+        const b = t / 0.10;
+        return 0.50 + 0.18 * Math.sin(b * Math.PI * 0.5);
+      }
+      const w = (t - 0.10) / 0.90;
+      return THREE.MathUtils.lerp(0.68, 0.74, w)
+        + Math.sin(w * Math.PI * 3.0) * 0.145
+        + Math.pow(Math.max(0, (w - 0.88) / 0.12), 2.0) * 0.06;
+    };
+    const getPolygonScale = (angle) => 1.0 + 0.010 * Math.cos(angle * 8.0);
+    return {
+      cupType,
+      height,
+      minY: 0.025,
+      maxY: height - 0.03,
+      outerRadiusTop: 0.86,
+      wallThickness: 0.024,
+      getInnerRadius,
+      getPolygonScale
+    };
+  }
+
+  if (cupType === 'chalice') {
+    const height = 1.16;
+    const getInnerRadius = (y) => {
+      const t = THREE.MathUtils.clamp(y / height, 0, 1);
+      if (t < 0.14) {
+        const b = t / 0.14;
+        return 0.36 + 0.08 * Math.sin(b * Math.PI * 0.5);
+      }
+      const w = (t - 0.14) / 0.86;
+      return 0.44 + 0.72 * Math.pow(Math.max(w, 1e-4), 0.78);
+    };
+    const getPolygonScale = (angle, yNorm = 0.5) => {
+      const petalMask = THREE.MathUtils.smoothstep(THREE.MathUtils.clamp(yNorm, 0, 1), 0.20, 0.95);
+      return 1.0 + 0.055 * petalMask * Math.cos(angle * 8.0);
+    };
+    return {
+      cupType,
+      height,
+      minY: 0.025,
+      maxY: height - 0.03,
+      outerRadiusTop: 1.24,
+      wallThickness: 0.022,
+      getInnerRadius,
+      getPolygonScale
+    };
+  }
+
   // Flagship 'bulky' rounded-octagonal clear dessert cup
   const height = 1.52;
   const getInnerRadius = (y) => {
@@ -201,6 +346,21 @@ function generateCupBodyProfile(cavity) {
     points.push({ r: 0.50, y: 0.018, rimWeight: 0.52 });
     points.push({ r: 0.38, y: 0.052, rimWeight: 0.16 });
     startStep = 2;
+  } else if (cavity.cupType === 'coupe') {
+    points.push({ r: 0.56, y: 0.006, rimWeight: 0.38 });
+    points.push({ r: 0.58, y: 0.018, rimWeight: 0.52 });
+    points.push({ r: 0.43, y: 0.056, rimWeight: 0.18 });
+    startStep = 2;
+  } else if (cavity.cupType === 'goblet') {
+    points.push({ r: 0.58, y: 0.006, rimWeight: 0.38 });
+    points.push({ r: 0.60, y: 0.020, rimWeight: 0.52 });
+    points.push({ r: 0.45, y: 0.062, rimWeight: 0.18 });
+    startStep = 2;
+  } else if (cavity.cupType === 'chalice') {
+    points.push({ r: 0.58, y: 0.006, rimWeight: 0.38 });
+    points.push({ r: 0.60, y: 0.022, rimWeight: 0.52 });
+    points.push({ r: 0.39, y: 0.068, rimWeight: 0.18 });
+    startStep = 2;
   }
 
   for (let i = startStep; i <= steps; i++) {
@@ -222,6 +382,18 @@ function generateCupBodyProfile(cavity) {
     points.push({ r: topR + 0.018, y: h + 0.012, rimWeight: 0.95 });
     points.push({ r: topR + 0.024, y: h + 0.002, rimWeight: 1.0 });
     points.push({ r: topR + 0.010, y: h - 0.010, rimWeight: 0.65 });
+  } else if (cavity.cupType === 'coupe') {
+    points.push({ r: topR + 0.022, y: h + 0.012, rimWeight: 0.95 });
+    points.push({ r: topR + 0.028, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.012, y: h - 0.010, rimWeight: 0.65 });
+  } else if (cavity.cupType === 'ribbed') {
+    points.push({ r: topR + 0.020, y: h + 0.012, rimWeight: 0.94 });
+    points.push({ r: topR + 0.026, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.012, y: h - 0.012, rimWeight: 0.64 });
+  } else if (['goblet', 'bubble', 'chalice'].includes(cavity.cupType)) {
+    points.push({ r: topR + 0.024, y: h + 0.012, rimWeight: 0.95 });
+    points.push({ r: topR + 0.030, y: h + 0.002, rimWeight: 1.0 });
+    points.push({ r: topR + 0.014, y: h - 0.010, rimWeight: 0.65 });
   } else if (cavity.cupType === 'jar') {
     points.push({ r: topR + 0.032, y: h + 0.014, rimWeight: 0.92 });
     points.push({ r: topR + 0.042, y: h - 0.004, rimWeight: 1.0 });
@@ -250,7 +422,7 @@ function generateLidCollarProfile(cavity) {
     ];
   }
 
-  if (cavity.cupType === 'tulip') {
+  if (['tulip', 'coupe', 'ribbed', 'goblet', 'bubble', 'chalice'].includes(cavity.cupType)) {
     // Delicate slender rolled crystal rim (no snap-on lid)
     return [
       { r: topR + 0.024, y: h - 0.008, rimWeight: 0.65 },
@@ -285,24 +457,31 @@ function generateLidCollarProfile(cavity) {
   ];
 }
 
+const CUP_GEO_CACHE = new Map();
+
 export function createCupRig(cupType = 'bulky') {
-  const cavity = createProfileSpec(cupType);
+  let cached = CUP_GEO_CACHE.get(cupType);
+  if (!cached) {
+    const cavity = createProfileSpec(cupType);
+    const bodyGeometry = buildRevolvedGeometry({
+      radialSegments: 96,
+      profilePoints: generateCupBodyProfile(cavity),
+      getPolygonScale: cavity.getPolygonScale,
+      cupHeight: cavity.height
+    });
+    const lidGeometry = buildRevolvedGeometry({
+      radialSegments: 96,
+      profilePoints: generateLidCollarProfile(cavity),
+      getPolygonScale: cavity.getPolygonScale,
+      cupHeight: cavity.height
+    });
+    cached = { bodyGeometry, lidGeometry, cavity };
+    CUP_GEO_CACHE.set(cupType, cached);
+  }
+
+  const { bodyGeometry, lidGeometry, cavity } = cached;
   const group = new THREE.Group();
   group.name = `CupRig_${cupType}`;
-
-  const bodyGeometry = buildRevolvedGeometry({
-    radialSegments: 96,
-    profilePoints: generateCupBodyProfile(cavity),
-    getPolygonScale: cavity.getPolygonScale,
-    cupHeight: cavity.height
-  });
-
-  const lidGeometry = buildRevolvedGeometry({
-    radialSegments: 96,
-    profilePoints: generateLidCollarProfile(cavity),
-    getPolygonScale: cavity.getPolygonScale,
-    cupHeight: cavity.height
-  });
 
   const cupBackMesh = new THREE.Mesh(bodyGeometry, new THREE.MeshBasicMaterial());
   cupBackMesh.name = 'CupBack';
@@ -325,8 +504,7 @@ export function createCupRig(cupType = 'bulky') {
     lidRimMesh,
     cavity,
     dispose() {
-      bodyGeometry.dispose();
-      lidGeometry.dispose();
+      // Geometries are shared in CUP_GEO_CACHE so cup swaps never re-upload GPU buffers
     }
   };
 }

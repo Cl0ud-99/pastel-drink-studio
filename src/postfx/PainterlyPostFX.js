@@ -105,7 +105,7 @@ export class PainterlyPostFX {
         sqFracY = sqCss / lh;
         center = new THREE.Vector2(0.5, 1.0 - centerYCss / lh);
       } else {
-        const sideMin = lw >= 1180 ? 225 : 178;
+        const sideMin = lw >= 1220 ? 256 : 206;
         const sqCss = Math.max(260, Math.min(lh * 0.82, lw - sideMin * 2));
         sqFracX = sqCss / lw;
         sqFracY = sqCss / lh;

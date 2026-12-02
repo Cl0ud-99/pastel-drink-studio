@@ -2,6 +2,8 @@ import * as THREE from 'three';
 import { pastelColor } from '../config/presets.js';
 import { MAX_LAYERS } from '../state/DrinkState.js';
 
+export const MAX_FLOATERS = 8;
+
 function buildUnitLiquidGeometry(radialSegments = 72, heightSegments = 36, capRings = 12) {
   const cols = radialSegments + 1;
   const positions = [];
@@ -74,6 +76,18 @@ function buildUnitLiquidGeometry(radialSegments = 72, heightSegments = 36, capRi
   return geo;
 }
 
+function cupTypeToIndex(ct) {
+  if (ct === 'deli') return 1;
+  if (ct === 'tulip') return 2;
+  if (ct === 'jar') return 3;
+  if (ct === 'coupe') return 4;
+  if (ct === 'ribbed') return 5;
+  if (ct === 'goblet') return 6;
+  if (ct === 'bubble') return 7;
+  if (ct === 'chalice') return 8;
+  return 0;
+}
+
 export function createMultiLayerLiquidVolume(preset) {
   const geometry = buildUnitLiquidGeometry(72, 36, 12);
 
@@ -84,6 +98,7 @@ export function createMultiLayerLiquidVolume(preset) {
 
   const material = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
+    customProgramCacheKey: () => 'atelier_liquid_vol_v2',
     transparent: true,
     depthWrite: true,
     depthTest: true,
@@ -93,7 +108,7 @@ export function createMultiLayerLiquidVolume(preset) {
       uRefractTex: { value: null },
       uResolution: { value: new THREE.Vector2(1280, 800) },
       uLightDir: { value: new THREE.Vector3(...preset.lightDir).normalize() },
-      uCupType: { value: preset.cupType === 'deli' ? 1 : 0 },
+      uCupType: { value: cupTypeToIndex(preset.cupType) },
       uCupHeight: { value: preset.cupType === 'deli' ? 1.18 : 1.52 },
       uFillLevel: { value: 0.82 },
       uMeniscusHeight: { value: 0.048 },
@@ -112,7 +127,9 @@ export function createMultiLayerLiquidVolume(preset) {
       uSwirlPhase: { value: 0.0 },
       uBlendedColor: { value: pastelColor('#78de65') },
       uBlendedAbsorb: { value: pastelColor('#46b04d') },
-      uBlendedCream: { value: 0.4 }
+      uBlendedCream: { value: 0.4 },
+      uFloaterCount: { value: 0 },
+      uFloaters: { value: Array.from({ length: MAX_FLOATERS }, () => new THREE.Vector4(99, 99, 0.001, 0)) }
     },
     vertexShader: /* glsl */ `
       in float aAngle;
@@ -130,6 +147,7 @@ export function createMultiLayerLiquidVolume(preset) {
       uniform float uPourRipple;
       uniform float uTime;
 
+      out vec3 vLocalPos;
       out vec3 vWorldPos;
       out vec3 vWorldNormal;
       out vec2 vUv;
@@ -149,6 +167,49 @@ export function createMultiLayerLiquidVolume(preset) {
 
       float getInnerRadius(float y) {
         float t = clamp(y / uCupHeight, 0.0, 1.0);
+        if (uCupType == 8) {
+          if (t < 0.14) {
+            return 0.36 + 0.08 * sin((t / 0.14) * 1.5707963);
+          }
+          float w = (t - 0.14) / 0.86;
+          return 0.44 + 0.72 * pow(max(w, 1e-4), 0.78);
+        }
+        if (uCupType == 7) {
+          if (t < 0.10) {
+            return 0.50 + 0.18 * sin((t / 0.10) * 1.5707963);
+          }
+          float w = (t - 0.10) / 0.90;
+          return mix(0.68, 0.74, w) + sin(w * 9.42477796) * 0.145 + pow(max(0.0, (w - 0.88) / 0.12), 2.0) * 0.06;
+        }
+        if (uCupType == 6) {
+          if (t < 0.09) {
+            return 0.42 + 0.08 * sin((t / 0.09) * 1.5707963);
+          }
+          if (t < 0.30) {
+            float w1 = (t - 0.09) / 0.21;
+            return mix(0.50, 0.42, w1) - sin(w1 * 3.14159265) * 0.09;
+          }
+          float w2 = (t - 0.30) / 0.70;
+          return 0.42 + 0.52 * pow(max(w2, 1e-4), 0.72) + sin(w2 * 3.14159265) * 0.07;
+        }
+        if (uCupType == 5) {
+          if (t < 0.08) {
+            return 0.50 + 0.07 * sin((t / 0.08) * 1.5707963);
+          }
+          if (t < 0.28) {
+            float w1 = (t - 0.08) / 0.20;
+            return mix(0.57, 0.71, smoothstep(0.0, 1.0, w1));
+          }
+          float w2 = (t - 0.28) / 0.72;
+          return mix(0.71, 0.77, w2);
+        }
+        if (uCupType == 4) {
+          if (t < 0.14) {
+            return 0.40 + 0.08 * sin((t / 0.14) * 1.5707963);
+          }
+          float w = (t - 0.14) / 0.86;
+          return 0.48 + 0.54 * pow(max(w, 1e-4), 0.62) + sin(w * 3.14159265) * 0.055;
+        }
         if (uCupType == 3) {
           if (t < 0.12) {
             return 0.56 + 0.16 * sin((t / 0.12) * 1.5707963);
@@ -185,6 +246,28 @@ export function createMultiLayerLiquidVolume(preset) {
       }
 
       float getPolyScale(float angle, float yNorm) {
+        if (uCupType == 8) {
+          float yn = clamp(yNorm, 0.0, 1.0);
+          float petalMask = smoothstep(0.20, 0.95, yn);
+          return 1.0 + 0.055 * petalMask * cos(angle * 8.0);
+        }
+        if (uCupType == 7) {
+          return 1.0 + 0.010 * cos(angle * 8.0);
+        }
+        if (uCupType == 6) {
+          float roundness = mix(0.56, 0.22, clamp(yNorm, 0.0, 1.0));
+          return getPolygonFactor(angle + 0.15, 6.0, roundness);
+        }
+        if (uCupType == 5) {
+          float yn = clamp(yNorm, 0.0, 1.0);
+          float ribMask = smoothstep(0.24, 0.34, yn) * (1.0 - smoothstep(0.90, 0.99, yn));
+          return 1.0 + 0.026 * ribMask * cos(angle * 16.0);
+        }
+        if (uCupType == 4) {
+          float yn = clamp(yNorm, 0.0, 1.0);
+          float waveMask = smoothstep(0.30, 0.90, yn);
+          return 1.0 + 0.024 * waveMask * cos(angle * 10.0);
+        }
         if (uCupType == 3) {
           return 1.0 + 0.006 * cos(angle * 4.0);
         }
@@ -251,6 +334,7 @@ export function createMultiLayerLiquidVolume(preset) {
         vRadialFrac = aRadialFrac;
 
         vec3 p = evalLiquidPos(aAngle, aHeightFrac, aRadialFrac, aIsCap);
+        vLocalPos = p;
         vec3 localN;
         if (aIsCap > 0.5) {
           float dr = 0.04;
@@ -295,7 +379,10 @@ export function createMultiLayerLiquidVolume(preset) {
       uniform vec3 uBlendedColor;
       uniform vec3 uBlendedAbsorb;
       uniform float uBlendedCream;
+      uniform int uFloaterCount;
+      uniform vec4 uFloaters[${MAX_FLOATERS}];
 
+      in vec3 vLocalPos;
       in vec3 vWorldPos;
       in vec3 vWorldNormal;
       in vec2 vUv;
@@ -421,10 +508,34 @@ export function createMultiLayerLiquidVolume(preset) {
         vec3 creamyCol = mix(layerAbs, layerCol * 1.06, wrap);
         creamyCol += layerCol * (rim * 0.14 + vMeniscus * 0.05);
 
-        // 2. Crystal translucent jelly/tea/soda refraction path
+        // 2. Crystal translucent jelly/tea/soda refraction path + floater contact softening
+        float contactShadow = 0.0;
+        float contactMeniscus = 0.0;
+        float contactDamp = 0.0;
+        float shallowPeek = 0.0;
+        if (vIsCap > 0.5 && uFloaterCount > 0) {
+          for (int i = 0; i < ${MAX_FLOATERS}; i++) {
+            if (i >= uFloaterCount) break;
+            vec4 fl = uFloaters[i];
+            float w = fl.w;
+            if (w <= 0.001) continue;
+            float r = max(fl.z, 0.05);
+            float d = length(vLocalPos.xz - fl.xy);
+            float edgeNorm = (d - r * 0.86) / r;
+            float ao = exp(-pow(max(edgeNorm, 0.0) / 0.46, 2.0)) * smoothstep(-0.35, 0.08, edgeNorm);
+            contactShadow = max(contactShadow, ao * w);
+            float men = exp(-pow((edgeNorm - 0.06) / 0.16, 2.0));
+            contactMeniscus = max(contactMeniscus, men * w);
+            float nearEdge = exp(-pow(edgeNorm / 0.42, 2.0));
+            contactDamp = max(contactDamp, nearEdge * w);
+            float under = 1.0 - smoothstep(r * 0.65, r * 1.38, d);
+            shallowPeek = max(shallowPeek, under * w);
+          }
+        }
+
         vec2 screenUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
         float edgeGuard = smoothstep(0.02, 0.25, abs(dot(N, V)));
-        vec2 refractShift = -viewN.xy * 0.028 * (0.45 + 0.55 * edgeGuard);
+        vec2 refractShift = -viewN.xy * 0.028 * (0.45 + 0.55 * edgeGuard) * (1.0 - contactDamp * 0.68);
         vec3 bg = sampleSoftRefract(screenUv + refractShift, refractShift, 1.25);
 
         float pathLen = mix(0.38, 1.05, 1.0 - abs(dot(N, V)));
@@ -443,8 +554,13 @@ export function createMultiLayerLiquidVolume(preset) {
         float spec = pow(max(dot(reflect(-uLightDir, N), V), 0.0), 28.0);
         jellyCol += vec3(0.95, 0.99, 0.96) * (spec * 0.17 + vMeniscus * 0.09 + fresnel * 0.08);
 
+        creamyCol = mix(creamyCol, mix(transmitted, creamyCol, 0.64), shallowPeek * 0.55);
         vec3 finalCol = mix(jellyCol, creamyCol, clamp(layerCream, 0.0, 1.0));
+        finalCol = mix(finalCol, finalCol * mix(vec3(0.84), layerAbs * 1.08, 0.55), contactShadow * 0.42);
+        finalCol += mix(vec3(0.98, 0.99, 0.97), layerCol + 0.24, 0.35) * contactMeniscus * mix(0.20, 0.11, layerCream);
+
         float alpha = mix(0.94, 1.0, smoothstep(0.65, 0.95, layerCream));
+        alpha = mix(alpha, 0.82, shallowPeek * clamp(layerCream, 0.0, 1.0) * 0.55);
 
         fragColor = vec4(finalCol, alpha);
       }
@@ -465,7 +581,7 @@ export function createMultiLayerLiquidVolume(preset) {
       if (!visible) return;
 
       const ct = drinkState.cupType;
-      material.uniforms.uCupType.value = ct === 'deli' ? 1 : ct === 'tulip' ? 2 : ct === 'jar' ? 3 : 0;
+      material.uniforms.uCupType.value = cupTypeToIndex(ct);
       material.uniforms.uCupHeight.value = cavity.height;
       material.uniforms.uFillLevel.value = payload.fillLevel;
       material.uniforms.uLayerCount.value = payload.count;
@@ -481,6 +597,47 @@ export function createMultiLayerLiquidVolume(preset) {
       material.uniforms.uBlendedCream.value = payload.blendedCream;
       material.uniforms.uPourRipple.value = drinkState.pourRipple;
       material.uniforms.uSplashCenter.value.copy(drinkState.splashCenter);
+    },
+    setFloaters(count, vec4Array) {
+      const clamped = Math.min(count, MAX_FLOATERS);
+      material.uniforms.uFloaterCount.value = clamped;
+      const target = material.uniforms.uFloaters.value;
+      for (let i = 0; i < clamped; i++) {
+        target[i].copy(vec4Array[i]);
+      }
+    },
+    copyUniformsTo(dstMat) {
+      const s = material.uniforms;
+      const d = dstMat.uniforms;
+      d.uRefractTex.value = s.uRefractTex.value;
+      d.uResolution.value.copy(s.uResolution.value);
+      d.uLightDir.value.copy(s.uLightDir.value);
+      d.uCupType.value = s.uCupType.value;
+      d.uCupHeight.value = s.uCupHeight.value;
+      d.uFillLevel.value = s.uFillLevel.value;
+      d.uMeniscusHeight.value = s.uMeniscusHeight.value;
+      d.uWobble.value.copy(s.uWobble.value);
+      d.uCupTilt.value.copy(s.uCupTilt.value);
+      d.uSplashCenter.value.copy(s.uSplashCenter.value);
+      d.uPourRipple.value = s.uPourRipple.value;
+      d.uTime.value = s.uTime.value;
+      d.uLayerCount.value = s.uLayerCount.value;
+      for (let i = 0; i < MAX_LAYERS; i++) {
+        d.uLayerColors.value[i].copy(s.uLayerColors.value[i]);
+        d.uLayerAbsorbs.value[i].copy(s.uLayerAbsorbs.value[i]);
+      }
+      d.uLayerTops.value.set(s.uLayerTops.value);
+      d.uLayerCreams.value.set(s.uLayerCreams.value);
+      d.uDiffusion.value = s.uDiffusion.value;
+      d.uMixProgress.value = s.uMixProgress.value;
+      d.uSwirlPhase.value = s.uSwirlPhase.value;
+      d.uBlendedColor.value.copy(s.uBlendedColor.value);
+      d.uBlendedAbsorb.value.copy(s.uBlendedAbsorb.value);
+      d.uBlendedCream.value = s.uBlendedCream.value;
+      d.uFloaterCount.value = s.uFloaterCount.value;
+      for (let i = 0; i < MAX_FLOATERS; i++) {
+        d.uFloaters.value[i].copy(s.uFloaters.value[i]);
+      }
     },
     dispose() {
       geometry.dispose();

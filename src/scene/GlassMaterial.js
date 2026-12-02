@@ -34,6 +34,7 @@ const SHARED_WOBBLE_VERT = /* glsl */ `
 export function createCupBackMaterial(preset) {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
+    customProgramCacheKey: () => 'atelier_cup_back_v1',
     transparent: true,
     depthWrite: false,
     depthTest: true,
@@ -222,6 +223,7 @@ export function createLiquidMaterial(preset) {
 export function createCupFrontMaterial(preset, doubleSided = false) {
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
+    customProgramCacheKey: () => (doubleSided ? 'atelier_cup_front_ds_v1' : 'atelier_cup_front_fs_v1'),
     transparent: true,
     depthWrite: true,
     depthTest: true,
@@ -336,4 +338,34 @@ export function createCupFrontMaterial(preset, doubleSided = false) {
       }
     `
   });
+}
+
+export function syncGlassMaterialFromPreset(mat, preset, isFront = false) {
+  if (!mat || !preset) return;
+  const u = mat.uniforms;
+  u.uGlassTint.value.setStyle(preset.glass.tint, THREE.LinearSRGBColorSpace);
+  u.uRimColor.value.setStyle(preset.glass.rimHighlight, THREE.LinearSRGBColorSpace);
+  u.uLightDir.value.set(...preset.lightDir).normalize();
+  if (isFront) {
+    u.uIorOffset.value = preset.glass.iorOffset;
+    u.uBlurMip.value = preset.glass.blurMip;
+  }
+}
+
+export function copyGlassUniforms(srcMat, dstMat, isFront = false) {
+  if (!srcMat || !dstMat) return;
+  const s = srcMat.uniforms;
+  const d = dstMat.uniforms;
+  d.uGlassTint.value.copy(s.uGlassTint.value);
+  d.uRimColor.value.copy(s.uRimColor.value);
+  d.uLightDir.value.copy(s.uLightDir.value);
+  d.uWobble.value.copy(s.uWobble.value);
+  d.uCupTilt.value.copy(s.uCupTilt.value);
+  d.uTime.value = s.uTime.value;
+  if (isFront) {
+    d.uResolution.value.copy(s.uResolution.value);
+    d.uIorOffset.value = s.uIorOffset.value;
+    d.uBlurMip.value = s.uBlurMip.value;
+    d.uRefractTex.value = s.uRefractTex.value;
+  }
 }

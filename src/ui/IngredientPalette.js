@@ -348,13 +348,18 @@ export class IngredientPalette {
     const cupType = this.stage.drinkState.cupType;
     if (cupType !== this._renderedCupType && this.cupIconCanvas) {
       this._renderedCupType = cupType;
-      const iconId = cupType === 'deli'
-        ? 'cup_deli'
-        : cupType === 'tulip'
-          ? 'cup_tulip'
-          : cupType === 'jar'
-            ? 'cup_jar'
-            : 'cup_bulky';
+      const CUP_ICONS = {
+        deli: 'cup_deli',
+        tulip: 'cup_tulip',
+        jar: 'cup_jar',
+        coupe: 'cup_coupe',
+        ribbed: 'cup_ribbed',
+        goblet: 'cup_goblet',
+        bubble: 'cup_bubble',
+        chalice: 'cup_chalice',
+        bulky: 'cup_bulky'
+      };
+      const iconId = CUP_ICONS[cupType] ?? 'cup_bulky';
       renderToolIconCanvas(this.cupIconCanvas, iconId);
     }
     this.stirBtn?.classList.toggle('is-active-tool', this.stage.isStirMode());

@@ -295,6 +295,7 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
   const typeId = FRUIT_TYPE_ID[type] ?? 0;
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
+    customProgramCacheKey: () => 'atelier_fruit_v2',
     toneMapped: false,
     uniforms: {
       uTypeId: { value: typeId },
@@ -304,7 +305,13 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
       uCupTilt: { value: new THREE.Vector2() },
       uLagOffset: { value: lagOffset },
       uVariant: { value: variant },
-      uTime: { value: 0 }
+      uTime: { value: 0 },
+      uWaterY: { value: 1.0 },
+      uHasLiquid: { value: 1.0 },
+      uSurfaceColor: { value: pastelColor(preset.jelly.tintColor) },
+      uSurfaceAbsorb: { value: pastelColor(preset.jelly.absorbColor) },
+      uSurfaceCream: { value: 0.35 },
+      uCupPos: { value: new THREE.Vector2() }
     },
     vertexShader: /* glsl */ `
       uniform vec2 uWobble;
@@ -349,6 +356,13 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
       uniform float uVariant;
       uniform float uLagOffset;
       uniform float uTime;
+      uniform float uWaterY;
+      uniform float uHasLiquid;
+      uniform vec3 uSurfaceColor;
+      uniform vec3 uSurfaceAbsorb;
+      uniform float uSurfaceCream;
+      uniform vec2 uCupPos;
+      uniform vec2 uWobble;
 
       in vec3 vLocalPos;
       in vec3 vWorldPos;
@@ -415,11 +429,13 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           sssColor = vec3(1.0, 0.91, 0.94);
           sssStrength = 0.45;
         } else if (uTypeId == 5) {
-          // Frosty pastel ice cube
+          // Frosty pastel ice cube tinted naturally by the drink surface
           float rim = pow(1.0 - ndotv, 1.9);
           float facet = 0.5 + 0.5 * sin(vLocalPos.x * 22.0 + vLocalPos.y * 18.0);
-          albedo = mix(vec3(0.84, 0.95, 0.99), vec3(0.98, 0.99, 1.0), rim * 0.78 + facet * 0.12);
-          sssColor = vec3(0.92, 0.99, 1.0);
+          vec3 coolIce = vec3(0.84, 0.95, 0.99);
+          vec3 drinkIce = mix(coolIce, mix(uSurfaceColor, vec3(0.99, 0.98, 0.96), 0.38), uHasLiquid * (0.48 + 0.22 * uSurfaceCream));
+          albedo = mix(drinkIce, vec3(0.98, 0.99, 1.0), rim * 0.68 + facet * 0.12);
+          sssColor = mix(vec3(0.92, 0.99, 1.0), mix(uSurfaceColor, vec3(1.0), 0.48), uHasLiquid * 0.55);
           sssPower = 2.0;
           sssStrength = 0.58;
           specBoost = 0.32;
@@ -534,6 +550,27 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
 
         float spec = pow(max(dot(reflect(-uLightDir, N), V), 0.0), 18.0);
         lit += vec3(1.0, 0.99, 0.96) * spec * specBoost;
+
+        if (uHasLiquid > 0.5) {
+          float waterHere = uWaterY + dot(vWorldPos.xz - uCupPos, uWobble) * 0.285;
+          float signedAbove = vWorldPos.y - waterHere;
+          float submergeMask = uHasLiquid * (1.0 - smoothstep(-0.045, 0.045, signedAbove));
+          float wetBand = uHasLiquid * exp(-pow((signedAbove - 0.012) / 0.044, 2.0));
+
+          // 1. Soft submerged dye & creamy veil transition across the waterline
+          vec3 wetColor = mix(uSurfaceColor * 1.02, uSurfaceAbsorb * 1.15, 0.25);
+          float belowBlend = mix(0.28, 0.66, uSurfaceCream);
+          lit = mix(lit, mix(lit * mix(vec3(1.0), uSurfaceColor * 1.14, 0.38), wetColor, belowBlend), submergeMask * 0.72);
+
+          // 2. Capillary wetting collar right along the water intersection band
+          float collarAmt = wetBand * mix(0.42, 0.62, uSurfaceCream);
+          lit = mix(lit, mix(lit, wetColor, 0.72), collarAmt);
+
+          // 3. Delicate wet meniscus highlight hugging the contact rim
+          float rimSheen = pow(1.0 - ndotv, 1.6);
+          lit += mix(vec3(1.0, 0.99, 0.96), uSurfaceColor + 0.25, 0.35)
+            * wetBand * (0.10 + 0.14 * rimSheen) * (1.0 - uSurfaceCream * 0.38);
+        }
 
         fragColor = vec4(lit, 1.0);
       }

@@ -7,11 +7,189 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
-      href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Long+Cang&family=Zhi+Mang+Xing&display=swap"
       rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Long+Cang&family=Zhi+Mang+Xing&display=swap"
+      media="print"
+      onload="this.media='all'"
     />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Caveat:wght@500;600&family=Long+Cang&family=Zhi+Mang+Xing&display=swap"
+      />
+    </noscript>
+    <style>
+      #atelier-loader {
+        position: fixed;
+        inset: 0;
+        z-index: 90;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        background: #f8f6f0;
+        transition: opacity 0.44s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.44s;
+      }
+      #atelier-loader[hidden] { display: none; }
+      #atelier-loader.is-loaded { opacity: 0; visibility: hidden; pointer-events: none; }
+      .loader-cup { width: 92px; height: 92px; overflow: visible; }
+      #loader-level { transform: translateY(28px); transition: transform 0.32s cubic-bezier(0.22, 1, 0.36, 1); }
+      .loader-liquid { transform-origin: 48px 54px; animation: loaderBob 2.2s ease-in-out infinite; }
+      .loader-bubble { animation: loaderRise 2s ease-in-out infinite; }
+      .loader-bubble-2 { animation-delay: 0.65s; }
+      .loader-bubble-3 { animation-delay: 1.25s; }
+      @keyframes loaderBob {
+        0%, 100% { transform: translateY(0px) rotate(-1.5deg); }
+        50% { transform: translateY(-2.5px) rotate(1.5deg); }
+      }
+      @keyframes loaderRise {
+        0%, 100% { opacity: 0.35; transform: translateY(2px) scale(0.9); }
+        50% { opacity: 0.95; transform: translateY(-3px) scale(1.1); }
+      }
+      @keyframes loaderSlowPulse {
+        0%, 100% { opacity: 1; }
+        50% { opacity: 0.45; }
+      }
+      .loader-bar {
+        width: min(140px, 44vw);
+        height: 5px;
+        border-radius: 999px;
+        background: rgba(59, 53, 45, 0.09);
+        overflow: hidden;
+      }
+      .loader-bar-fill {
+        width: 8%;
+        height: 100%;
+        border-radius: 999px;
+        background: linear-gradient(90deg, #7ae288, #4cc4b7, #a6d0f0);
+        transition: width 0.28s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .loader-bar-fill.is-slow { animation: loaderSlowPulse 1.6s ease-in-out infinite; }
+      .loader-retry {
+        width: 44px;
+        height: 44px;
+        padding: 0;
+        display: grid;
+        place-items: center;
+        border-radius: 50%;
+        border: 1.5px dashed rgba(76, 184, 170, 0.72);
+        background: transparent;
+        cursor: pointer;
+      }
+      .loader-retry svg { width: 22px; height: 22px; }
+      .loader-retry[hidden] { display: none; }
+    </style>
   </head>
   <body>
+    <div id="atelier-loader" role="status" aria-live="polite" aria-label="加载中">
+      <svg class="loader-cup" viewBox="0 0 96 96" aria-hidden="true">
+        <defs>
+          <clipPath id="loader-cup-clip">
+            <path d="M24 28 L72 28 L65 76 Q48 83 31 76 Z" />
+          </clipPath>
+        </defs>
+        <ellipse cx="48" cy="79" rx="22" ry="6" fill="rgba(166, 208, 240, 0.36)" />
+        <g clip-path="url(#loader-cup-clip)">
+          <g id="loader-level">
+            <g class="loader-liquid">
+              <path d="M18 46 Q33 41 48 46 T78 46 L78 86 L18 86 Z" fill="rgba(122, 226, 136, 0.72)" />
+              <path d="M18 58 Q33 54 48 58 T78 58 L78 86 L18 86 Z" fill="rgba(76, 196, 183, 0.56)" />
+              <circle class="loader-bubble" cx="38" cy="60" r="2.3" fill="#fffdf6" />
+              <circle class="loader-bubble loader-bubble-2" cx="55" cy="54" r="2.7" fill="#fffdf6" />
+              <circle class="loader-bubble loader-bubble-3" cx="47" cy="66" r="1.9" fill="#fffdf6" />
+            </g>
+          </g>
+        </g>
+        <path d="M24 28 L31 76 Q48 83 65 76 L72 28" fill="none" stroke="rgba(59, 53, 45, 0.72)" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" />
+        <ellipse cx="48" cy="28" rx="24" ry="6" fill="rgba(255, 253, 248, 0.52)" stroke="rgba(59, 53, 45, 0.72)" stroke-width="2.1" />
+      </svg>
+      <div class="loader-bar"><div id="loader-bar-fill" class="loader-bar-fill"></div></div>
+      <button id="loader-retry" class="loader-retry" type="button" aria-label="重新加载" title="重新加载" hidden>
+        <svg viewBox="0 0 24 24" fill="none" stroke="#2d4c49" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M20 12a8 8 0 1 1-2.6-5.9" />
+          <path d="M20 4v5h-5" />
+        </svg>
+      </button>
+    </div>
+    <script>
+      (function () {
+        var el = document.getElementById('atelier-loader');
+        var fill = document.getElementById('loader-bar-fill');
+        var level = document.getElementById('loader-level');
+        var retry = document.getElementById('loader-retry');
+        var pct = 8;
+        var finished = false;
+        var failed = false;
+
+        function renderPct() {
+          if (fill) fill.style.width = pct.toFixed(1) + '%';
+          if (level) level.style.transform = 'translateY(' + (28 * (1 - pct / 100)).toFixed(1) + 'px)';
+        }
+        renderPct();
+
+        var creep = setInterval(function () {
+          if (finished || failed) return;
+          pct = Math.min(62, pct + (62 - pct) * 0.14);
+          renderPct();
+        }, 240);
+
+        var slowTimer = setTimeout(function () {
+          if (!finished && !failed && fill) fill.classList.add('is-slow');
+        }, 6000);
+
+        var timeoutTimer = setTimeout(function () {
+          if (!finished && !failed) api.fail();
+        }, 22000);
+
+        function cleanupTimers() {
+          clearInterval(creep);
+          clearTimeout(slowTimer);
+          clearTimeout(timeoutTimer);
+        }
+
+        var api = {
+          setProgress: function (nextPct) {
+            if (finished || failed) return;
+            pct = Math.max(pct, Math.min(99, nextPct));
+            renderPct();
+          },
+          fail: function () {
+            if (finished || failed) return;
+            failed = true;
+            cleanupTimers();
+            if (fill) fill.classList.remove('is-slow');
+            if (el) el.setAttribute('aria-label', '加载失败，请点击重新加载');
+            if (retry) retry.hidden = false;
+          },
+          done: function () {
+            if (finished || failed) return;
+            finished = true;
+            cleanupTimers();
+            pct = 100;
+            renderPct();
+            if (el) {
+              el.classList.add('is-loaded');
+              setTimeout(function () {
+                if (el) el.hidden = true;
+              }, 460);
+            }
+          }
+        };
+
+        window.__atelierLoader = api;
+
+        if (retry) {
+          retry.addEventListener('click', function () {
+            window.location.reload();
+          });
+        }
+
+        window.addEventListener('error', function (ev) {
+          if (!finished && !failed && ev && ev.message) api.fail();
+        });
+      })();
+    </script>
     <svg width="0" height="0" style="position: absolute; pointer-events: none" aria-hidden="true">
       <defs>
         <filter id="gouache-edge" x="-10%" y="-10%" width="120%" height="120%">
@@ -20,7 +198,7 @@
         </filter>
       </defs>
     </svg>
-    <div id="app" class="is-entry">
+    <div id="app">
       <canvas id="stage" tabindex="0" aria-label="3D Painterly Drink Studio"></canvas>
       <div class="study-cards" role="group" aria-label="饮品研究收藏"></div>
       <aside id="ingredient-palette" class="ingredient-palette" aria-label="调饮原料台"></aside>
@@ -49,13 +227,14 @@
           type="button"
           aria-label="返回封面"
           title="返回封面"
+          hidden
         >
           <span class="painted-utility-wrap"><canvas class="painted-tool-icon"></canvas></span>
         </button>
       </nav>
       <div class="signature-mark" aria-hidden="true">atelier</div>
       <div id="debug-panel" hidden></div>
-      <section id="entry-cover" class="entry-cover" aria-label="手绘调饮画室进入页"></section>
+      <section id="entry-cover" class="entry-cover" aria-label="手绘调饮画室进入页" hidden aria-hidden="true"></section>
       <canvas id="cursor-canvas" aria-hidden="true"></canvas>
     </div>
     <script type="module" src="/src/main.js"></script>

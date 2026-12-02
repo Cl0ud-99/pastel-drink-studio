@@ -459,7 +459,515 @@ export const PRESETS = {
       }
     ],
     sparkleColor: '#f7fdff'
+  },
+
+  amber: {
+    id: 'amber',
+    label: '琥珀柑橘气泡杯',
+    cupType: 'coupe',
+    primaryBaseId: 'plum_wine',
+    initialLayers: [
+      { liquidId: 'plum_wine', amount: 0.44 },
+      { liquidId: 'peach_oolong', amount: 0.34 }
+    ],
+    paperColor: '#f8f6f0',
+    lightDir: [-0.60, 0.90, 0.42],
+    table: {
+      baseColor: '#f2c78a',
+      deepColor: '#e2a868',
+      sunColor: '#fff3c9',
+      topMistColor: '#f7e5c6',
+      shadowColor: '#b38162',
+      causticColor: '#ffe79e'
+    },
+    pudding: {
+      fillBottom: 0.025,
+      fillTop: 0.42,
+      colorBottom: '#eba850',
+      colorTop: '#f5c678',
+      shadowTint: '#c98038'
+    },
+    jelly: {
+      fillBottom: 0.40,
+      fillTop: 0.80,
+      tintColor: '#f5989d',
+      absorbColor: '#d45a6e',
+      opacity: 0.48,
+      meniscusHeight: 0.048,
+      iorOffset: 0.026,
+      blurMip: 1.2
+    },
+    glass: {
+      tint: '#fcf4e8',
+      rimHighlight: '#fffef8',
+      iorOffset: 0.025,
+      blurMip: 1.18
+    },
+    fruits: [
+      {
+        type: 'citrus',
+        position: [-0.36, 0.78, 0.18],
+        rotation: [0.24, -0.52, 1.24],
+        scale: [0.94, 0.92, 0.94],
+        lagOffset: 0.08
+      },
+      {
+        type: 'citrus',
+        position: [0.34, 0.74, -0.14],
+        rotation: [-0.20, 0.75, -1.16],
+        scale: [0.90, 0.90, 0.90],
+        lagOffset: 0.24
+      },
+      {
+        type: 'ice',
+        position: [-0.14, 1.02, -0.14],
+        rotation: [0.18, -0.42, 0.16],
+        scale: [0.94, 0.94, 0.94],
+        lagOffset: 0.40
+      },
+      {
+        type: 'ice',
+        position: [0.20, 1.00, 0.16],
+        rotation: [-0.22, 0.34, -0.18],
+        scale: [0.92, 0.92, 0.92],
+        lagOffset: 0.56
+      },
+      {
+        type: 'lemon',
+        position: [0.02, 0.96, 0.28],
+        rotation: [-0.64, 0.26, 0.30],
+        scale: [0.92, 0.92, 0.92],
+        lagOffset: 0.72
+      },
+      {
+        type: 'mint',
+        position: [-0.04, 1.06, -0.02],
+        rotation: [0.08, -0.40, -0.12],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.88
+      }
+    ],
+    sparkleColor: '#fffaf0'
+  },
+
+  tiramisu: {
+    id: 'tiramisu',
+    label: '焦糖厚乳布丁杯',
+    cupType: 'ribbed',
+    primaryBaseId: 'coffee_latte',
+    initialLayers: [
+      { liquidId: 'custard', amount: 0.30 },
+      { liquidId: 'coffee_latte', amount: 0.50 }
+    ],
+    paperColor: '#f8f6f0',
+    lightDir: [-0.60, 0.88, 0.44],
+    table: {
+      baseColor: '#d8bea4',
+      deepColor: '#be9e82',
+      sunColor: '#f7ebd8',
+      topMistColor: '#ede2d4',
+      shadowColor: '#8d756b',
+      causticColor: '#f7dbb2'
+    },
+    pudding: {
+      fillBottom: 0.025,
+      fillTop: 0.32,
+      colorBottom: '#f2df8a',
+      colorTop: '#faeeab',
+      shadowTint: '#d4bd6a'
+    },
+    jelly: {
+      fillBottom: 0.30,
+      fillTop: 0.82,
+      tintColor: '#c99364',
+      absorbColor: '#9c6842',
+      opacity: 0.68,
+      meniscusHeight: 0.046,
+      iorOffset: 0.024,
+      blurMip: 1.22
+    },
+    glass: {
+      tint: '#f7f1ea',
+      rimHighlight: '#fffdf8',
+      iorOffset: 0.025,
+      blurMip: 1.18
+    },
+    fruits: [
+      {
+        type: 'pudding',
+        position: [-0.12, 0.24, 0.12],
+        rotation: [0.10, -0.32, 0.08],
+        scale: [0.96, 0.96, 0.96],
+        lagOffset: 0.08
+      },
+      {
+        type: 'boba',
+        position: [0.16, 0.16, 0.14],
+        rotation: [0.22, 0.48, -0.10],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.22
+      },
+      {
+        type: 'boba',
+        position: [-0.18, 0.17, -0.14],
+        rotation: [-0.14, 0.34, 0.18],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.36
+      },
+      {
+        type: 'boba',
+        position: [0.06, 0.18, -0.18],
+        rotation: [0.12, -0.45, 0.22],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.50
+      },
+      {
+        type: 'cream_puff',
+        position: [0.14, 0.38, -0.08],
+        rotation: [0.16, 0.38, -0.14],
+        scale: [0.96, 0.88, 0.96],
+        lagOffset: 0.64
+      },
+      {
+        type: 'ice',
+        position: [-0.10, 1.24, 0.10],
+        rotation: [0.20, -0.36, 0.16],
+        scale: [0.92, 0.92, 0.92],
+        lagOffset: 0.78
+      },
+      {
+        type: 'ice',
+        position: [0.16, 1.22, -0.08],
+        rotation: [-0.18, 0.42, -0.18],
+        scale: [0.90, 0.90, 0.90],
+        lagOffset: 0.92
+      }
+    ],
+    sparkleColor: '#fffbf2'
+  },
+
+  nebula: {
+    id: 'nebula',
+    label: '极光星云电紫汽',
+    cupType: 'goblet',
+    primaryBaseId: 'rose_fizz',
+    initialLayers: [
+      { liquidId: 'indigo_galaxy', amount: 0.28 },
+      { liquidId: 'electric_orchid', amount: 0.28 },
+      { liquidId: 'aurora_cyan', amount: 0.26 }
+    ],
+    paperColor: '#f8f6f0',
+    lightDir: [-0.58, 0.90, 0.42],
+    table: {
+      baseColor: '#5664b8',
+      deepColor: '#3a3d8c',
+      sunColor: '#c9e8ff',
+      topMistColor: '#b9c6f0',
+      shadowColor: '#2a225c',
+      causticColor: '#76fff5'
+    },
+    pudding: {
+      fillBottom: 0.025,
+      fillTop: 0.30,
+      colorBottom: '#3e42b8',
+      colorTop: '#6c5ce7',
+      shadowTint: '#231f78'
+    },
+    jelly: {
+      fillBottom: 0.28,
+      fillTop: 0.84,
+      tintColor: '#3cf2e6',
+      absorbColor: '#12a8b8',
+      opacity: 0.50,
+      meniscusHeight: 0.05,
+      iorOffset: 0.028,
+      blurMip: 1.2
+    },
+    glass: {
+      tint: '#e4f0ff',
+      rimHighlight: '#ffffff',
+      iorOffset: 0.028,
+      blurMip: 1.15
+    },
+    fruits: [
+      {
+        type: 'boba',
+        position: [-0.12, 0.16, 0.10],
+        rotation: [0.18, 0.42, -0.10],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.06
+      },
+      {
+        type: 'boba',
+        position: [0.14, 0.17, -0.08],
+        rotation: [-0.14, 0.32, 0.20],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.20
+      },
+      {
+        type: 'jelly',
+        position: [-0.18, 0.96, 0.12],
+        rotation: [0.30, 0.40, -0.22],
+        scale: [0.92, 0.92, 0.92],
+        lagOffset: 0.34
+      },
+      {
+        type: 'jelly',
+        position: [0.22, 1.04, -0.14],
+        rotation: [-0.24, -0.48, 0.28],
+        scale: [0.88, 0.88, 0.88],
+        lagOffset: 0.48
+      },
+      {
+        type: 'ice',
+        position: [-0.22, 1.40, 0.14],
+        rotation: [0.22, -0.36, 0.16],
+        scale: [0.94, 0.94, 0.94],
+        lagOffset: 0.62
+      },
+      {
+        type: 'ice',
+        position: [0.24, 1.38, -0.10],
+        rotation: [-0.18, 0.38, -0.20],
+        scale: [0.92, 0.92, 0.92],
+        lagOffset: 0.76
+      },
+      {
+        type: 'popping_candy',
+        position: [0.02, 1.42, 0.04],
+        rotation: [0.4, 0.8, 0.2],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.86
+      },
+      {
+        type: 'popping_candy',
+        position: [-0.10, 1.41, -0.06],
+        rotation: [-0.3, 1.1, 0.5],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.93
+      },
+      {
+        type: 'popping_candy',
+        position: [0.12, 1.43, 0.06],
+        rotation: [0.2, -0.7, 0.8],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.98
+      }
+    ],
+    sparkleColor: '#e6ffff'
+  },
+
+  dragonfruit: {
+    id: 'dragonfruit',
+    label: '火龙果爆珠红丝绒',
+    cupType: 'bubble',
+    primaryBaseId: 'peach_oolong',
+    initialLayers: [
+      { liquidId: 'mango_nectar', amount: 0.28 },
+      { liquidId: 'dragon_ruby', amount: 0.34 },
+      { liquidId: 'coconut_cloud', amount: 0.20 }
+    ],
+    paperColor: '#f8f6f0',
+    lightDir: [-0.60, 0.89, 0.43],
+    table: {
+      baseColor: '#f57c98',
+      deepColor: '#d94c76',
+      sunColor: '#ffe8a8',
+      topMistColor: '#fad2dc',
+      shadowColor: '#8c325e',
+      causticColor: '#ffd46e'
+    },
+    pudding: {
+      fillBottom: 0.025,
+      fillTop: 0.30,
+      colorBottom: '#ffbe2e',
+      colorTop: '#ffd659',
+      shadowTint: '#e07814'
+    },
+    jelly: {
+      fillBottom: 0.28,
+      fillTop: 0.84,
+      tintColor: '#ff2f7a',
+      absorbColor: '#b80d4e',
+      opacity: 0.56,
+      meniscusHeight: 0.048,
+      iorOffset: 0.026,
+      blurMip: 1.2
+    },
+    glass: {
+      tint: '#fff0f4',
+      rimHighlight: '#fffefa',
+      iorOffset: 0.025,
+      blurMip: 1.16
+    },
+    fruits: [
+      {
+        type: 'cherry',
+        position: [-0.22, 0.28, 0.16],
+        rotation: [0.14, 0.30, -0.15],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.08
+      },
+      {
+        type: 'shiratama',
+        position: [0.20, 0.26, -0.14],
+        rotation: [-0.16, 0.42, 0.14],
+        scale: [0.98, 0.86, 0.98],
+        lagOffset: 0.22
+      },
+      {
+        type: 'nata_coco',
+        position: [-0.14, 0.32, -0.18],
+        rotation: [0.22, -0.35, 0.18],
+        scale: [0.95, 0.95, 0.95],
+        lagOffset: 0.36
+      },
+      {
+        type: 'kiwi',
+        position: [0.18, 0.86, 0.14],
+        rotation: [-0.46, 0.28, -0.24],
+        scale: [0.92, 0.92, 0.92],
+        lagOffset: 0.52
+      },
+      {
+        type: 'ice',
+        position: [-0.18, 1.20, 0.12],
+        rotation: [0.20, -0.38, 0.16],
+        scale: [0.92, 0.92, 0.92],
+        lagOffset: 0.68
+      },
+      {
+        type: 'mint',
+        position: [0.06, 1.26, -0.04],
+        rotation: [0.08, -0.44, -0.10],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.82
+      },
+      {
+        type: 'popping_candy',
+        position: [-0.04, 1.22, 0.08],
+        rotation: [0.3, 0.9, 0.2],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.91
+      },
+      {
+        type: 'popping_candy',
+        position: [0.16, 1.22, -0.10],
+        rotation: [-0.2, 0.6, 0.7],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.97
+      }
+    ],
+    sparkleColor: '#fff6fa'
+  },
+
+  blood_orange: {
+    id: 'blood_orange',
+    label: '烈焰血橙鲜果碗',
+    cupType: 'chalice',
+    primaryBaseId: 'plum_wine',
+    initialLayers: [
+      { liquidId: 'blood_vermilion', amount: 0.28 },
+      { liquidId: 'tangerine_pop', amount: 0.28 },
+      { liquidId: 'yuzu_volt', amount: 0.24 }
+    ],
+    paperColor: '#f8f6f0',
+    lightDir: [-0.60, 0.90, 0.42],
+    table: {
+      baseColor: '#ff8a5b',
+      deepColor: '#e65a3e',
+      sunColor: '#fff099',
+      topMistColor: '#ffe0c2',
+      shadowColor: '#9c363e',
+      causticColor: '#ffee6e'
+    },
+    pudding: {
+      fillBottom: 0.025,
+      fillTop: 0.30,
+      colorBottom: '#ff482c',
+      colorTop: '#ff7040',
+      shadowTint: '#bf1c14'
+    },
+    jelly: {
+      fillBottom: 0.28,
+      fillTop: 0.82,
+      tintColor: '#ffe93b',
+      absorbColor: '#db5b12',
+      opacity: 0.46,
+      meniscusHeight: 0.046,
+      iorOffset: 0.027,
+      blurMip: 1.18
+    },
+    glass: {
+      tint: '#fff6e8',
+      rimHighlight: '#fffef5',
+      iorOffset: 0.026,
+      blurMip: 1.16
+    },
+    fruits: [
+      {
+        type: 'citrus',
+        position: [-0.44, 0.68, 0.22],
+        rotation: [0.24, -0.54, 1.22],
+        scale: [0.96, 0.94, 0.96],
+        lagOffset: 0.08
+      },
+      {
+        type: 'citrus',
+        position: [0.42, 0.66, -0.18],
+        rotation: [-0.22, 0.72, -1.14],
+        scale: [0.92, 0.92, 0.92],
+        lagOffset: 0.22
+      },
+      {
+        type: 'lemon',
+        position: [0.02, 0.86, 0.34],
+        rotation: [-0.62, 0.24, 0.28],
+        scale: [0.94, 0.94, 0.94],
+        lagOffset: 0.38
+      },
+      {
+        type: 'ice',
+        position: [-0.24, 0.88, -0.16],
+        rotation: [0.20, -0.40, 0.16],
+        scale: [0.92, 0.92, 0.92],
+        lagOffset: 0.54
+      },
+      {
+        type: 'ice',
+        position: [0.26, 0.88, 0.18],
+        rotation: [-0.18, 0.36, -0.18],
+        scale: [0.90, 0.90, 0.90],
+        lagOffset: 0.68
+      },
+      {
+        type: 'cherry',
+        position: [-0.08, 0.22, 0.08],
+        rotation: [0.12, 0.32, -0.16],
+        scale: [0.96, 0.96, 0.96],
+        lagOffset: 0.82
+      },
+      {
+        type: 'mint',
+        position: [0.04, 0.94, -0.04],
+        rotation: [0.08, -0.42, -0.12],
+        scale: [1.0, 1.0, 1.0],
+        lagOffset: 0.94
+      }
+    ],
+    sparkleColor: '#fffde6'
   }
 };
 
-export const PRESET_ORDER = ['cherry', 'kiwi', 'sunset', 'matcha', 'lagoon'];
+export const PRESET_ORDER = [
+  'cherry',
+  'kiwi',
+  'sunset',
+  'matcha',
+  'lagoon',
+  'amber',
+  'tiramisu',
+  'nebula',
+  'dragonfruit',
+  'blood_orange'
+];
