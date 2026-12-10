@@ -86,10 +86,25 @@ export function createTableBackdrop(preset, cavity) {
       in vec3 vWorldPos;
       out vec4 fragColor;
 
+      uvec2 pcg2d(uvec2 v) {
+        v = v * 1664525u + 1013904223u;
+        v.x += v.y * 1664525u;
+        v.y += v.x * 1664525u;
+        v = v ^ (v >> 16u);
+        v.x += v.y * 1664525u;
+        v.y += v.x * 1664525u;
+        v = v ^ (v >> 16u);
+        return v;
+      }
+
+      vec2 rand2(vec2 p) {
+        ivec2 ip = ivec2(floor(p));
+        uvec2 q = pcg2d(uvec2(uint(ip.x) ^ 0x9e3779b9u, uint(ip.y) ^ 0x85ebca6bu));
+        return vec2(q >> 8u) * (1.0 / 16777216.0);
+      }
+
       float hash21(vec2 p) {
-        p = fract(p * vec2(123.34, 456.21));
-        p += dot(p, p + 45.32);
-        return fract(p.x * p.y);
+        return rand2(p).x;
       }
 
       float noise(vec2 p) {
@@ -146,7 +161,11 @@ export function createTableBackdrop(preset, cavity) {
 
           float k = (d + 0.12) * 3.0;
           float core = exp(-(k * k));
-          outCaustic += core * 0.16 * (1.0 - s * 0.45);
+          float causticWave = 0.5 + 0.5 * sin(sampleXZ.x * 11.5 - sampleXZ.y * 9.0 + uTime * 1.45 + s * 4.2)
+                                  * cos(sampleXZ.x * 8.5 + sampleXZ.y * 13.0 - uTime * 1.15);
+          float focusedK = (d + 0.06) * 4.6;
+          float focusedRing = exp(-(focusedK * focusedK));
+          outCaustic += (core * 0.16 + focusedRing * (0.06 + 0.13 * causticWave)) * (1.0 - s * 0.42);
         }
 
         float contact = 1.0 - smoothstep(rBottom * 0.72, rBottom + 0.24, contactDist);
@@ -163,6 +182,7 @@ export function createTableBackdrop(preset, cavity) {
 
         float sunZone = smoothstep(-0.35, 2.05, xz.x * 0.76 - xz.y * 0.78 + (washA - 0.5) * 0.72);
         col = mix(col, uSunColor, sunZone * 0.88);
+        col += uSunColor * sunZone * 0.045;
 
         float topMist = smoothstep(-1.95, -3.55, xz.y + (washB - 0.5) * 0.55);
         col = mix(col, uTopMistColor, topMist * 0.46);
@@ -171,7 +191,7 @@ export function createTableBackdrop(preset, cavity) {
         float shadow1, caustic1;
         evalCupShadowCaustic(xz, uCupPos, uCupRadiusBottom, uCupRadiusTop, uCupHeight, rayDir, shadow1, caustic1);
         float s1 = clamp(shadow1 * uShadowStrength, 0.0, 0.76);
-        float c1 = clamp(smoothstep(0.14, 0.70, caustic1) * shadow1 * uCausticStrength, 0.0, 0.55);
+        float c1 = clamp(smoothstep(0.12, 0.68, caustic1) * shadow1 * uCausticStrength, 0.0, 0.68);
 
         float s2 = 0.0;
         float c2 = 0.0;
@@ -188,7 +208,7 @@ export function createTableBackdrop(preset, cavity) {
             caustic2
           );
           s2 = clamp(shadow2 * uCup2ShadowStrength, 0.0, 0.76);
-          c2 = clamp(smoothstep(0.14, 0.70, caustic2) * shadow2 * uCup2CausticStrength, 0.0, 0.55);
+          c2 = clamp(smoothstep(0.12, 0.68, caustic2) * shadow2 * uCup2CausticStrength, 0.0, 0.68);
         }
 
         float sSum = s1 + s2;
@@ -201,8 +221,10 @@ export function createTableBackdrop(preset, cavity) {
         float cSum = c1 + c2;
         if (cSum > 0.001) {
           vec3 combinedCausticCol = mix(uCausticColor, uCup2CausticColor, c2 / cSum);
-          float cTotal = clamp(max(c1, c2) + min(c1, c2) * 0.18, 0.0, 0.58);
-          col = mix(col, combinedCausticCol, cTotal);
+          float cTotal = clamp(max(c1, c2) + min(c1, c2) * 0.18, 0.0, 0.72);
+          float shimmerPeak = smoothstep(0.34, 0.68, cTotal);
+          vec3 glowingCaustic = mix(combinedCausticCol, vec3(1.0, 0.995, 0.94), shimmerPeak * 0.32);
+          col = mix(col, glowingCaustic, cTotal);
         }
 
         col *= 0.985 + 0.03 * (washB - 0.5);
@@ -367,7 +389,7 @@ export function createTableBackdrop(preset, cavity) {
         );
         material.uniforms.uCausticStrength.value = THREE.MathUtils.lerp(
           material.uniforms.uCausticStrength.value,
-          0.24,
+          0.34,
           rate
         );
       } else {
@@ -385,7 +407,7 @@ export function createTableBackdrop(preset, cavity) {
         );
         material.uniforms.uCausticStrength.value = THREE.MathUtils.lerp(
           material.uniforms.uCausticStrength.value,
-          0.38 + 0.16 * opticalSummary.fillFrac,
+          0.48 + 0.22 * opticalSummary.fillFrac,
           rate
         );
       }

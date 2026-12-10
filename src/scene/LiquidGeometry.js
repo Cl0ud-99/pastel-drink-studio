@@ -90,7 +90,7 @@ function cupTypeToIndex(ct) {
 }
 
 export function createMultiLayerLiquidVolume(preset) {
-  const geometry = buildUnitLiquidGeometry(72, 36, 12);
+  const geometry = buildUnitLiquidGeometry(72, 36, 20);
 
   const defaultColors = Array.from({ length: MAX_LAYERS }, () => pastelColor('#78de65'));
   const defaultAbsorbs = Array.from({ length: MAX_LAYERS }, () => pastelColor('#46b04d'));
@@ -99,7 +99,7 @@ export function createMultiLayerLiquidVolume(preset) {
 
   const material = new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
-    customProgramCacheKey: () => 'atelier_liquid_vol_v4',
+    customProgramCacheKey: () => 'atelier_liquid_vol_v10',
     transparent: true,
     depthWrite: true,
     depthTest: true,
@@ -326,10 +326,10 @@ export function createMultiLayerLiquidVolume(preset) {
 
         float menRise = 0.0;
         if (isCap > 0.5) {
-          menRise = pow(rFrac, 3.2) * uMeniscusHeight;
-        } else if (hFrac > 0.88) {
-          float mf = (hFrac - 0.88) / 0.12;
-          menRise = mf * mf * uMeniscusHeight;
+          menRise = pow(max(rFrac, 1e-4), 6.0) * uMeniscusHeight * 0.62;
+        } else if (hFrac > 0.93) {
+          float mf = (hFrac - 0.93) / 0.07;
+          menRise = mf * mf * uMeniscusHeight * 0.62;
         }
 
         float wave = 0.006 * sin(ang * 3.0 + 0.5) * mix(hFrac, rFrac, isCap);
@@ -365,7 +365,7 @@ export function createMultiLayerLiquidVolume(preset) {
         vUv = uv;
         vAngle = aAngle;
         vLayerCoord = aIsCap > 0.5 ? 1.0 : aHeightFrac;
-        vMeniscus = aIsCap > 0.5 ? (0.35 + 0.65 * aRadialFrac) : smoothstep(0.85, 1.0, aHeightFrac);
+        vMeniscus = aIsCap > 0.5 ? smoothstep(0.84, 1.0, aRadialFrac) : smoothstep(0.92, 1.0, aHeightFrac);
         vIsCap = aIsCap;
         vRadialFrac = aRadialFrac;
 
@@ -392,6 +392,17 @@ export function createMultiLayerLiquidVolume(preset) {
           if (dot(localN.xz, radialOut) < 0.0) localN = -localN;
         }
 
+        // Continuous tight capillary meniscus fillet across cap-wall waterline rim
+        vec3 radialDir = normalize(vec3(p.x, 0.0, p.z) + vec3(1e-5, 0.0, 0.0));
+        vec3 rimMidN = normalize(radialDir * 0.68 + vec3(0.0, 0.73, 0.0));
+        if (aIsCap > 0.5) {
+          float capFillet = smoothstep(0.91, 1.0, aRadialFrac);
+          localN = normalize(mix(localN, rimMidN, capFillet * 0.72));
+        } else {
+          float wallFillet = smoothstep(0.94, 1.0, aHeightFrac);
+          localN = normalize(mix(localN, rimMidN, wallFillet * 0.72));
+        }
+
         vec4 world = modelMatrix * vec4(p, 1.0);
         vWorldPos = world.xyz;
         vWorldNormal = normalize(mat3(modelMatrix) * localN);
@@ -408,6 +419,8 @@ export function createMultiLayerLiquidVolume(preset) {
       uniform float uLayerTops[${MAX_LAYERS}];
       uniform float uLayerCreams[${MAX_LAYERS}];
 
+      uniform vec2 uWobble;
+      uniform float uPourRipple;
       uniform float uTime;
       uniform float uDiffusion;
       uniform float uMixProgress;
@@ -429,8 +442,20 @@ export function createMultiLayerLiquidVolume(preset) {
       in float vRadialFrac;
       out vec4 fragColor;
 
-      float ign(vec2 p) {
-        return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715))));
+      uvec2 pcg2d(uvec2 v) {
+        v = v * 1664525u + 1013904223u;
+        v.x += v.y * 1664525u;
+        v.y += v.x * 1664525u;
+        v = v ^ (v >> 16u);
+        v.x += v.y * 1664525u;
+        v.y += v.x * 1664525u;
+        v = v ^ (v >> 16u);
+        return v;
+      }
+
+      float randAngle(vec2 p) {
+        uvec2 q = pcg2d(uvec2(gl_FragCoord.xy) ^ uvec2(0x9e3779b9u, 0x85ebca6bu));
+        return float(q.x >> 8u) * (6.2831853 / 16777216.0);
       }
 
       float hash31(vec3 p) {
@@ -469,13 +494,22 @@ export function createMultiLayerLiquidVolume(preset) {
         return v;
       }
 
-      vec3 sampleSoftRefract(vec2 baseUv, vec2 dir, float mip) {
+      vec3 sampleSoftRefract(vec2 baseUv, vec2 dir, float mip, float clarity) {
         vec2 texel = 1.0 / max(uResolution, vec2(1.0));
-        float angle = ign(gl_FragCoord.xy) * 6.2831853;
+        float angle = randAngle(gl_FragCoord.xy);
         mat2 rot = mat2(cos(angle), -sin(angle), sin(angle), cos(angle));
-        float spread = 1.8 * exp2(mip * 0.55);
+        float spread = mix(1.05, 0.22, clarity) * exp2(mip * 0.40);
+        vec2 chShift = dir * 0.11 * clarity;
 
-        vec3 sum = textureLod(uRefractTex, clamp(baseUv, vec2(0.015), vec2(0.985)), mip).rgb * 0.32;
+        vec2 cUv = clamp(baseUv, vec2(0.015), vec2(0.985));
+        float cr = textureLod(uRefractTex, clamp(cUv + chShift, vec2(0.015), vec2(0.985)), mip).r;
+        float cg = textureLod(uRefractTex, cUv, mip).g;
+        float cb = textureLod(uRefractTex, clamp(cUv - chShift, vec2(0.015), vec2(0.985)), mip).b;
+        vec3 centerCol = vec3(cr, cg, cb);
+        float centerW = mix(0.52, 0.80, clarity);
+        float outerW = (1.0 - centerW) * 0.25;
+        vec3 sum = centerCol * centerW;
+
         vec2 offsets[4] = vec2[4](
           vec2(1.0, 0.0),
           vec2(-1.0, 0.0),
@@ -483,8 +517,8 @@ export function createMultiLayerLiquidVolume(preset) {
           vec2(0.0, -1.0)
         );
         for (int i = 0; i < 4; i++) {
-          vec2 o = rot * offsets[i] * texel * spread + dir * 0.15;
-          sum += textureLod(uRefractTex, clamp(baseUv + o, vec2(0.015), vec2(0.985)), mip).rgb * 0.17;
+          vec2 o = rot * offsets[i] * texel * spread + dir * 0.10;
+          sum += textureLod(uRefractTex, clamp(baseUv + o, vec2(0.015), vec2(0.985)), mip).rgb * outerW;
         }
         return sum;
       }
@@ -540,7 +574,7 @@ export function createMultiLayerLiquidVolume(preset) {
         // 1. Creamy / milky velvety path
         float ndotl = dot(N, uLightDir);
         float wrap = clamp((ndotl + 0.72) / 1.72, 0.0, 1.0);
-        float rim = pow(1.0 - max(dot(N, V), 0.0), 2.2);
+        float rim = pow(max(1.0 - max(dot(N, V), 0.0), 1e-4), 2.2);
         vec3 creamyCol = mix(layerAbs, layerCol * 1.06, wrap);
         creamyCol += layerCol * (rim * 0.14 + vMeniscus * 0.05);
 
@@ -549,11 +583,12 @@ export function createMultiLayerLiquidVolume(preset) {
         float contactMeniscus = 0.0;
         float contactDamp = 0.0;
         float shallowPeek = 0.0;
-        if (vIsCap > 0.5 && uFloaterCount > 0) {
+        float floaterZone = mix(smoothstep(0.76, 1.0, vLayerCoord), 1.0, vIsCap);
+        if (floaterZone > 0.001 && uFloaterCount > 0) {
           for (int i = 0; i < ${MAX_FLOATERS}; i++) {
             if (i >= uFloaterCount) break;
             vec4 fl = uFloaters[i];
-            float w = fl.w;
+            float w = fl.w * floaterZone;
             if (w <= 0.001) continue;
             float r = max(fl.z, 0.05);
             float d = length(vLocalPos.xz - fl.xy);
@@ -570,32 +605,84 @@ export function createMultiLayerLiquidVolume(preset) {
         }
 
         vec2 screenUv = gl_FragCoord.xy / max(uResolution, vec2(1.0));
-        float edgeGuard = smoothstep(0.02, 0.25, abs(dot(N, V)));
-        vec2 refractShift = -viewN.xy * 0.028 * (0.45 + 0.55 * edgeGuard) * (1.0 - contactDamp * 0.68);
-        vec3 bg = sampleSoftRefract(screenUv + refractShift, refractShift, 1.25);
+        float ndotv = abs(dot(N, V));
 
-        float pathLen = mix(0.38, 1.05, 1.0 - abs(dot(N, V)));
-        vec3 absorb = exp(-(vec3(1.0) - layerAbs) * pathLen * 0.75);
-        vec3 transmitted = bg * mix(vec3(1.0), layerCol * 1.15, 0.34) * mix(vec3(1.0), absorb, 0.36);
+        // Tight capillary meniscus seam band around the cap-wall junction
+        float rimSeam = mix(smoothstep(0.92, 1.0, vLayerCoord), smoothstep(0.89, 1.0, vRadialFrac), vIsCap);
+        float seamDamp = 1.0 - rimSeam * 0.84;
+        float capSeamBlend = mix(vIsCap, 0.5, rimSeam);
+
+        // True Snell ray deviation: gentle glass->water (1.08) on side wall, air->water (1.333) on top cap
+        vec3 rayIn = -V;
+        float eta = mix(1.0 / 1.08, 1.0 / 1.333, capSeamBlend);
+        vec3 rayRefr = refract(rayIn, N, eta);
+        vec3 devWorld = rayRefr - rayIn;
+        vec2 devView = (viewMatrix * vec4(devWorld, 0.0)).xy;
+
+        // Suppress side-wall vertical jump since outer glass refracts in Pass 3
+        devView.y *= mix(0.32, 0.78, capSeamBlend);
+
+        float edgeGuard = smoothstep(0.03, 0.28, ndotv);
+        float refrScale = mix(0.022, 0.040, capSeamBlend) * (0.45 + 0.55 * edgeGuard) * seamDamp * (1.0 - contactDamp * 0.78);
+        vec2 refractShift = devView * refrScale;
+
+        float refractMip = mix(0.02, 0.74, smoothstep(0.08, 0.65, layerCream)) + rimSeam * 0.22;
+        float clarity = (1.0 - smoothstep(0.05, 0.35, layerCream)) * (1.0 - rimSeam * 0.30);
+        vec3 bg = sampleSoftRefract(screenUv + refractShift, refractShift, refractMip, clarity);
+
+        float pathLen = mix(0.28, 0.90, 1.0 - ndotv);
+        pathLen *= mix(1.0, 0.64, vIsCap * (1.0 - vRadialFrac * 0.45));
+        float unifiedDye = mix(mix(0.34, 0.25, vIsCap), 0.29, rimSeam);
+        vec3 dyeTint = mix(vec3(1.0), clamp(layerCol * 1.12, 0.0, 1.14), unifiedDye);
+        vec3 absorb = exp(-(vec3(1.0) - clamp(layerAbs * 1.10, 0.0, 0.99)) * pathLen * 0.52);
+        vec3 transmitted = bg * dyeTint * mix(vec3(1.0), absorb, 0.38);
 
         float wrapL = clamp(ndotl * 0.5 + 0.5, 0.0, 1.0);
-        float backScatter = pow(clamp(dot(V, -uLightDir), 0.0, 1.0), 2.5);
-        vec3 jellyGlow = layerCol * (0.74 + 0.34 * wrapL + 0.22 * backScatter);
+        float backScatter = pow(max(dot(V, -uLightDir), 1e-4), 2.4);
+        vec3 jellyGlow = layerCol * (0.82 + 0.28 * wrapL + 0.26 * backScatter) + vec3(0.03, 0.04, 0.03) * backScatter;
 
-        float fresnel = pow(1.0 - abs(dot(N, V)), 2.8);
-        float topBias = smoothstep(0.65, 1.0, vLayerCoord) * 0.22 + vMeniscus * 0.16;
-        float tintMix = clamp(0.14 + topBias + fresnel * 0.20, 0.0, 0.62);
+        float fresnel = pow(max(1.0 - ndotv, 1e-4), 3.05);
+        float sideTint = 0.04 + fresnel * 0.22 + vMeniscus * 0.11;
+        float capTint = 0.03 + smoothstep(0.68, 1.0, vRadialFrac) * 0.12 + vMeniscus * 0.12 + fresnel * 0.14;
+        float rimBlendTint = 0.08 + fresnel * 0.16 + vMeniscus * 0.11;
+        float tintMix = clamp(mix(mix(sideTint, capTint, vIsCap), rimBlendTint, rimSeam), 0.03, 0.30);
         vec3 jellyCol = mix(transmitted, jellyGlow, tintMix);
 
-        float spec = pow(max(dot(reflect(-uLightDir, N), V), 0.0), 28.0);
-        jellyCol += vec3(0.95, 0.99, 0.96) * (spec * 0.17 + vMeniscus * 0.09 + fresnel * 0.08);
+        // Organic noise-warped water ripple glints (zero periodic checkerboard dots!)
+        float tRip = uTime * 1.35;
+        float ripBoost = 1.0 + uPourRipple * 0.40;
+        vec3 ripSamplePos = vec3(vLocalPos.x * 6.5 + q1 * 1.8, vLocalPos.y * 5.0 - tRip * 0.35, vLocalPos.z * 6.5 - q2 * 1.8);
+        float organicWaveA = noise3(ripSamplePos) - 0.5;
+        float organicWaveB = noise3(ripSamplePos * 1.75 + vec3(3.1, tRip * 0.48, -2.4)) - 0.5;
+        float ringWave = sin(length(vLocalPos.xz) * 15.0 + q1 * 5.2 - tRip * 1.6) * 0.35;
+        vec3 ripN = normalize(N + vec3((organicWaveA * 1.35 + ringWave) * 0.055 * ripBoost, 0.0, (organicWaveB * 1.35 - ringWave) * 0.055 * ripBoost) * mix(0.45, 1.0, vIsCap));
+
+        vec3 Hsun = normalize(uLightDir + V);
+        vec3 Hsky = normalize(normalize(vec3(0.58, 0.82, 0.36)) + V);
+        float specSharp = pow(max(dot(ripN, Hsun), 1e-4), 108.0);
+        float specBroad = pow(max(dot(ripN, Hsun), 1e-4), 24.0);
+        float specSky = pow(max(dot(ripN, Hsky), 1e-4), 48.0);
+
+        float sparkNoise = noise3(vec3(vLocalPos.xz * 12.5 + q2 * 2.2, tRip * 0.55));
+        float organicSparkle = smoothstep(0.75, 0.90, sparkNoise * 0.65 + q1 * 0.35) * (0.35 + 0.65 * wrapL) * vIsCap;
+        float meniscusSparkle = vMeniscus * (0.18 + 0.82 * pow(max(dot(N, Hsun), 1e-4), 7.5));
+        vec3 sunGlintCol = vec3(1.0, 0.995, 0.97);
+        jellyCol += sunGlintCol * (
+          specSharp * 0.74 * (1.0 - rimSeam * 0.72) +
+          specBroad * 0.14 +
+          specSky * 0.28 +
+          organicSparkle * 0.26 +
+          meniscusSparkle * 0.14 +
+          fresnel * 0.10
+        );
+        creamyCol += sunGlintCol * (specBroad * 0.09 + meniscusSparkle * 0.07);
 
         creamyCol = mix(creamyCol, mix(transmitted, creamyCol, 0.64), shallowPeek * 0.55);
         vec3 finalCol = mix(jellyCol, creamyCol, clamp(layerCream, 0.0, 1.0));
         finalCol = mix(finalCol, finalCol * mix(vec3(0.84), layerAbs * 1.08, 0.55), contactShadow * 0.42);
         finalCol += mix(vec3(0.98, 0.99, 0.97), layerCol + 0.24, 0.35) * contactMeniscus * mix(0.20, 0.11, layerCream);
 
-        float alpha = mix(0.94, 1.0, smoothstep(0.65, 0.95, layerCream));
+        float alpha = mix(0.95, 1.0, smoothstep(0.55, 0.90, layerCream));
         alpha = mix(alpha, 0.82, shallowPeek * clamp(layerCream, 0.0, 1.0) * 0.55);
 
         fragColor = vec4(finalCol, alpha);

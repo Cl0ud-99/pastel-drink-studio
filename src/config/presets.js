@@ -5,12 +5,15 @@ export function pastelColor(hex) {
 }
 
 export const DEFAULT_POSTFX = {
-  styleStrength: 0.72,
-  strokeLength: 8.5,
-  colorSigma: 0.14,
-  impastoStrength: 0.024,
-  paperStrength: 0.095,
-  speckleStrength: 0.056,
+  styleStrength: 1.0,
+  strokeLength: 16.0,
+  colorSigma: 0.16,
+  impastoStrength: 0.0,
+  paperStrength: 0.0,
+  speckleStrength: 1.05,
+  frostStrength: 0.82,
+  kuwaharaStrength: 0.58,
+  motionBlurStrength: 0.85,
   deckleRoughness: 1.0,
   rawSplit: 0.0
 };
@@ -50,13 +53,13 @@ export const PRESETS = {
       opacity: 0.48,
       meniscusHeight: 0.05,
       iorOffset: 0.028,
-      blurMip: 1.25
+      blurMip: 0.48
     },
     glass: {
       tint: '#e9f9f7',
       rimHighlight: '#ffffff',
       iorOffset: 0.024,
-      blurMip: 1.15
+      blurMip: 0.40
     },
     fruits: [
       {
@@ -132,13 +135,13 @@ export const PRESETS = {
       opacity: 0.58,
       meniscusHeight: 0.045,
       iorOffset: 0.026,
-      blurMip: 1.25
+      blurMip: 0.48
     },
     glass: {
       tint: '#eef5fc',
       rimHighlight: '#ffffff',
       iorOffset: 0.025,
-      blurMip: 1.2
+      blurMip: 0.42
     },
     fruits: [
       {
@@ -214,13 +217,13 @@ export const PRESETS = {
       opacity: 0.52,
       meniscusHeight: 0.048,
       iorOffset: 0.027,
-      blurMip: 1.25
+      blurMip: 0.48
     },
     glass: {
       tint: '#f8eef6',
       rimHighlight: '#fffbf7',
       iorOffset: 0.025,
-      blurMip: 1.2
+      blurMip: 0.42
     },
     fruits: [
       {
@@ -303,13 +306,13 @@ export const PRESETS = {
       opacity: 0.62,
       meniscusHeight: 0.045,
       iorOffset: 0.024,
-      blurMip: 1.25
+      blurMip: 0.52
     },
     glass: {
       tint: '#f3f6ec',
       rimHighlight: '#fffef8',
       iorOffset: 0.024,
-      blurMip: 1.18
+      blurMip: 0.44
     },
     fruits: [
       {
@@ -392,13 +395,13 @@ export const PRESETS = {
       opacity: 0.46,
       meniscusHeight: 0.05,
       iorOffset: 0.028,
-      blurMip: 1.2
+      blurMip: 0.46
     },
     glass: {
       tint: '#eef9fd',
       rimHighlight: '#ffffff',
       iorOffset: 0.026,
-      blurMip: 1.15
+      blurMip: 0.40
     },
     fruits: [
       {
@@ -495,13 +498,13 @@ export const PRESETS = {
       opacity: 0.48,
       meniscusHeight: 0.048,
       iorOffset: 0.026,
-      blurMip: 1.2
+      blurMip: 0.46
     },
     glass: {
       tint: '#fcf4e8',
       rimHighlight: '#fffef8',
       iorOffset: 0.025,
-      blurMip: 1.18
+      blurMip: 0.42
     },
     fruits: [
       {
@@ -584,13 +587,13 @@ export const PRESETS = {
       opacity: 0.68,
       meniscusHeight: 0.046,
       iorOffset: 0.024,
-      blurMip: 1.22
+      blurMip: 0.50
     },
     glass: {
       tint: '#f7f1ea',
       rimHighlight: '#fffdf8',
       iorOffset: 0.025,
-      blurMip: 1.18
+      blurMip: 0.44
     },
     fruits: [
       {
@@ -681,13 +684,13 @@ export const PRESETS = {
       opacity: 0.50,
       meniscusHeight: 0.05,
       iorOffset: 0.028,
-      blurMip: 1.2
+      blurMip: 0.46
     },
     glass: {
       tint: '#e4f0ff',
       rimHighlight: '#ffffff',
       iorOffset: 0.028,
-      blurMip: 1.15
+      blurMip: 0.40
     },
     fruits: [
       {
@@ -792,13 +795,13 @@ export const PRESETS = {
       opacity: 0.56,
       meniscusHeight: 0.048,
       iorOffset: 0.026,
-      blurMip: 1.2
+      blurMip: 0.48
     },
     glass: {
       tint: '#fff0f4',
       rimHighlight: '#fffefa',
       iorOffset: 0.025,
-      blurMip: 1.16
+      blurMip: 0.42
     },
     fruits: [
       {
@@ -896,13 +899,13 @@ export const PRESETS = {
       opacity: 0.46,
       meniscusHeight: 0.046,
       iorOffset: 0.027,
-      blurMip: 1.18
+      blurMip: 0.46
     },
     glass: {
       tint: '#fff6e8',
       rimHighlight: '#fffef5',
       iorOffset: 0.026,
-      blurMip: 1.16
+      blurMip: 0.40
     },
     fruits: [
       {

@@ -295,7 +295,7 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
   const typeId = FRUIT_TYPE_ID[type] ?? 0;
   return new THREE.ShaderMaterial({
     glslVersion: THREE.GLSL3,
-    customProgramCacheKey: () => 'atelier_fruit_v3',
+    customProgramCacheKey: () => 'atelier_fruit_v4',
     toneMapped: false,
     uniforms: {
       uTypeId: { value: typeId },
@@ -399,7 +399,8 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           albedo = mix(albedo, vec3(0.16, 0.14, 0.08), seedMask * 0.92);
 
           sssColor = vec3(0.75, 0.96, 0.42);
-          sssStrength = 0.48;
+          sssStrength = 0.56;
+          specBoost = 0.26;
         } else if (uTypeId == 1) {
           // Citrus orange wedge
           vec2 p = vLocalPos.xy - vec2(-0.11, 0.0);
@@ -409,7 +410,8 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           vec3 pulp = mix(vec3(0.99, 0.56, 0.28), vec3(0.95, 0.43, 0.21), smoothstep(0.2, 0.85, r));
           albedo = mix(pulp, vec3(0.99, 0.76, 0.52), membrane * 0.34 + smoothstep(0.82, 0.98, r) * 0.62);
           sssColor = vec3(1.0, 0.68, 0.34);
-          sssStrength = 0.78;
+          sssStrength = 0.84;
+          specBoost = 0.26;
           immersionWeight = 0.08;
         } else if (uTypeId == 2) {
           // Pineapple chunk
@@ -421,8 +423,8 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           // Ruby cherry
           albedo = mix(vec3(0.88, 0.24, 0.40), vec3(0.96, 0.42, 0.56), smoothstep(-0.1, 0.12, vLocalPos.y));
           sssColor = vec3(1.0, 0.48, 0.64);
-          sssStrength = 0.72;
-          specBoost = 0.28;
+          sssStrength = 0.82;
+          specBoost = 0.48;
         } else if (uTypeId == 4) {
           // Shiratama mochi ball
           albedo = vec3(0.98, 0.94, 0.95);
@@ -430,7 +432,7 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           sssStrength = 0.45;
         } else if (uTypeId == 5) {
           // Frosty pastel ice cube tinted naturally by the drink surface
-          float rim = pow(1.0 - ndotv, 1.9);
+          float rim = pow(max(1.0 - ndotv, 1e-4), 1.9);
           float facet = 0.5 + 0.5 * sin(vLocalPos.x * 22.0 + vLocalPos.y * 18.0);
           vec3 coolIce = vec3(0.84, 0.95, 0.99);
           vec3 drinkIce = mix(coolIce, mix(uSurfaceColor, vec3(0.99, 0.98, 0.96), 0.38), uHasLiquid * (0.48 + 0.22 * uSurfaceCream));
@@ -438,8 +440,8 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           sssColor = mix(vec3(0.92, 0.99, 1.0), mix(uSurfaceColor, vec3(1.0), 0.48), uHasLiquid * 0.55);
           sssPower = 2.0;
           sssStrength = 0.58;
-          specBoost = 0.32;
-          immersionWeight = 0.22;
+          specBoost = 0.56;
+          immersionWeight = 0.12;
         } else if (uTypeId == 6) {
           // Caramel brown-sugar boba pearl (never muddy black)
           albedo = mix(vec3(0.32, 0.20, 0.16), vec3(0.56, 0.36, 0.24), smoothstep(-0.04, 0.06, vLocalPos.y));
@@ -468,7 +470,7 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           immersionWeight = 0.06;
         } else if (uTypeId == 9) {
           // Honey-coconut translucent jelly cube
-          float rim = pow(1.0 - ndotv, 2.2);
+          float rim = pow(max(1.0 - ndotv, 1e-4), 2.2);
           albedo = mix(vec3(0.96, 0.94, 0.86), vec3(1.0, 0.99, 0.95), rim * 0.55);
           sssColor = vec3(1.0, 0.97, 0.88);
           sssStrength = 0.65;
@@ -493,7 +495,7 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           specBoost = mix(0.14, 0.34, topMask);
         } else if (uTypeId == 12) {
           // Translucent bouncy jelly cube (alternates mint-lime & peach-apricot)
-          float rim = pow(1.0 - ndotv, 2.1);
+          float rim = pow(max(1.0 - ndotv, 1e-4), 2.1);
           vec3 limeJ = vec3(0.49, 0.88, 0.44);
           vec3 peachJ = vec3(0.97, 0.64, 0.54);
           vec3 baseJ = mix(limeJ, peachJ, step(0.5, uVariant));
@@ -512,7 +514,7 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           specBoost = 0.08;
         } else if (uTypeId == 14) {
           // Crisp milky-ivory nata de coco cube
-          float rim = pow(1.0 - ndotv, 2.0);
+          float rim = pow(max(1.0 - ndotv, 1e-4), 2.0);
           albedo = mix(vec3(0.95, 0.96, 0.92), vec3(1.0, 1.0, 0.99), rim * 0.68);
           sssColor = vec3(0.98, 0.99, 0.96);
           sssStrength = 0.68;
@@ -532,7 +534,7 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           else if (uVariant >= 2.5 && uVariant < 3.5) candy = c3;
           else if (uVariant >= 3.5) candy = c4;
 
-          float facet = pow(1.0 - ndotv, 1.6);
+          float facet = pow(max(1.0 - ndotv, 1e-4), 1.6);
           albedo = mix(candy, vec3(1.0, 0.99, 0.98), facet * 0.55 + shimmer * 0.28);
           sssColor = mix(candy, vec3(1.0), 0.45);
           sssStrength = 0.85;
@@ -548,8 +550,10 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
         vec3 lit = albedo * (0.68 + 0.46 * wrap) + sssColor * backScatter;
         lit = mix(lit, lit * mix(vec3(1.0), uJellyTint * 1.24, 0.22), immersionWeight);
 
-        float spec = pow(max(dot(reflect(-uLightDir, N), V), 0.0), 18.0);
-        lit += vec3(1.0, 0.99, 0.96) * spec * specBoost;
+        vec3 H = normalize(uLightDir + V);
+        float specTight = pow(max(dot(N, H), 1e-4), 56.0);
+        float specSoft = pow(max(dot(N, H), 1e-4), 16.0);
+        lit += vec3(1.0, 0.995, 0.97) * (specTight * specBoost * 1.35 + specSoft * specBoost * 0.45);
 
         if (uHasLiquid > 0.5) {
           float waterHere = uWaterY + dot(vWorldPos.xz - uCupPos, uWobble) * 0.285;
@@ -557,19 +561,22 @@ export function createFruitMaterial(type, preset, lagOffset = 0, variant = 0) {
           float submergeMask = uHasLiquid * (1.0 - smoothstep(-0.045, 0.045, signedAbove));
           float wetBand = uHasLiquid * exp(-pow((signedAbove - 0.012) / 0.044, 2.0));
 
-          // 1. Soft submerged dye & creamy veil transition across the waterline
-          vec3 wetColor = mix(uSurfaceColor * 1.02, uSurfaceAbsorb * 1.15, 0.25);
-          float belowBlend = mix(0.28, 0.66, uSurfaceCream);
-          lit = mix(lit, mix(lit * mix(vec3(1.0), uSurfaceColor * 1.14, 0.38), wetColor, belowBlend), submergeMask * 0.72);
+          // 1. Jewel-clear dye glaze in translucent drinks; velvety veil only in creamy bases
+          vec3 wetColor = mix(uSurfaceColor * 1.04, uSurfaceAbsorb * 1.16, 0.22);
+          float clearDye = mix(0.24, 0.38, uSurfaceCream);
+          float belowBlend = mix(0.05, 0.58, smoothstep(0.08, 0.85, uSurfaceCream));
+          float subAmt = submergeMask * mix(0.44, 0.72, uSurfaceCream);
+          vec3 tintedFruit = lit * mix(vec3(1.0), clamp(uSurfaceColor * 1.20 + vec3(0.08), 0.0, 1.32), clearDye);
+          lit = mix(lit, mix(tintedFruit, wetColor, belowBlend), subAmt);
 
           // 2. Capillary wetting collar right along the water intersection band
-          float collarAmt = wetBand * mix(0.42, 0.62, uSurfaceCream);
-          lit = mix(lit, mix(lit, wetColor, 0.72), collarAmt);
+          float collarAmt = wetBand * mix(0.32, 0.58, uSurfaceCream);
+          lit = mix(lit, mix(lit, wetColor, 0.65), collarAmt);
 
           // 3. Delicate wet meniscus highlight hugging the contact rim
-          float rimSheen = pow(1.0 - ndotv, 1.6);
-          lit += mix(vec3(1.0, 0.99, 0.96), uSurfaceColor + 0.25, 0.35)
-            * wetBand * (0.10 + 0.14 * rimSheen) * (1.0 - uSurfaceCream * 0.38);
+          float rimSheen = pow(max(1.0 - ndotv, 1e-4), 1.6);
+          lit += mix(vec3(1.0, 0.995, 0.97), uSurfaceColor + 0.25, 0.30)
+            * wetBand * (0.16 + 0.22 * rimSheen) * (1.0 - uSurfaceCream * 0.35);
         }
 
         fragColor = vec4(lit, 1.0);

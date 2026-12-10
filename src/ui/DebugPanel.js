@@ -1,12 +1,15 @@
 import { DEFAULT_POSTFX } from '../config/presets.js';
 
 const SLIDERS = [
-  { key: 'styleStrength', label: '笔触涂抹强度', min: 0, max: 1, step: 0.02 },
-  { key: 'strokeLength', label: '笔触长度 (px)', min: 2, max: 18, step: 0.5 },
+  { key: 'styleStrength', label: '笔触涂抹强度', min: 0, max: 2.0, step: 0.05 },
+  { key: 'strokeLength', label: '笔触长度 (px)', min: 2, max: 28, step: 1 },
   { key: 'colorSigma', label: '边缘保护阈值', min: 0.05, max: 0.45, step: 0.01 },
-  { key: 'impastoStrength', label: '厚涂浮雕光照', min: 0, max: 0.14, step: 0.005 },
-  { key: 'paperStrength', label: '冷压水彩纸纹', min: 0, max: 0.22, step: 0.005 },
-  { key: 'speckleStrength', label: '粉彩颜料颗粒', min: 0, max: 0.15, step: 0.005 },
+  { key: 'kuwaharaStrength', label: '水粉笔触块感', min: 0, max: 1, step: 0.02 },
+  { key: 'impastoStrength', label: '微弱笔触起伏', min: 0, max: 0.14, step: 0.005 },
+  { key: 'paperStrength', label: '水汽雾面纹理', min: 0, max: 0.22, step: 0.005 },
+  { key: 'speckleStrength', label: '边缘粒化散射', min: 0, max: 2.0, step: 0.05 },
+  { key: 'frostStrength', label: '粉彩色阶抖动', min: 0, max: 1.8, step: 0.05 },
+  { key: 'motionBlurStrength', label: '光影残影融合', min: 0, max: 1.5, step: 0.05 },
   { key: 'deckleRoughness', label: '毛边粗糙度', min: 0.2, max: 1.8, step: 0.05 },
   { key: 'rawSplit', label: '原生3D对比分屏', min: 0, max: 1, step: 0.01 }
 ];

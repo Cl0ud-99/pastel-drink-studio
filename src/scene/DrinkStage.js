@@ -128,6 +128,17 @@ export class DrinkStage {
     this._cupSquishVel = 0;
     this._cupSwap = null;
 
+    this._camVelInit = false;
+    this._prevCamDir = new THREE.Vector3();
+    this._prevCamDist = 0;
+    this._camRel = new THREE.Vector3();
+    this._camDelta = new THREE.Vector3();
+    this._camRight = new THREE.Vector3();
+    this._camUp = new THREE.Vector3();
+    this._motionVel = new THREE.Vector2();
+    this._motionZoomVel = 0;
+    this._motionSpeed = 0;
+
     this.loadPreset(initialPreset);
 
     this._clock = new THREE.Clock();
@@ -195,10 +206,12 @@ export class DrinkStage {
     });
     const mesh = new THREE.Mesh(this.blitGeo, this.blitMat);
     mesh.frustumCulled = false;
+    this.blitMesh = mesh;
     this.blitScene.add(mesh);
   }
 
   _blit(srcTexture, dstTarget) {
+    this.blitMesh.material = this.blitMat;
     this.blitMat.uniforms.uSrc.value = srcTexture;
     this.renderer.setRenderTarget(dstTarget);
     this.renderer.render(this.blitScene, this.blitCamera);
@@ -222,6 +235,7 @@ export class DrinkStage {
     this.cupRoot.add(this.cupRig.group);
     this.wobble.setCavity(this.cupRig.cavity);
     this.table?.updateCupCavity(this.cupRig.cavity);
+    this.sparkles?.updateCupCavity(this.cupRig.cavity);
     this._syncResolutionUniforms(this.width, this.height);
   }
 
@@ -245,9 +259,11 @@ export class DrinkStage {
 
     if (!this.sparkles) {
       this.sparkles = createSparkleField(next);
+      this.sparkles.updateCupCavity(this.cupRig.cavity);
       this.scene.add(this.sparkles.mesh);
     } else {
       this.sparkles.updatePreset(next);
+      this.sparkles.updateCupCavity(this.cupRig.cavity);
     }
 
     this.postFX.setParam('paperColor', next.paperColor);
@@ -270,6 +286,7 @@ export class DrinkStage {
     this._finishCupSwapImmediately();
     this.setStirMode(false);
     this._applyPresetNow(presetKey, { instantTable: true, withPop });
+    this._resetCameraMotionBlur();
   }
 
   // Round 2 interactive drink-mixing APIs
@@ -765,6 +782,7 @@ export class DrinkStage {
     if (this.sparkles) {
       this.sparkles.material.uniforms.uTime.value = elapsed;
       this.sparkles.material.uniforms.uBurst.value = this.drinkState.shakeGlow;
+      this.sparkles.material.uniforms.uCupPos.value.copy(cupPos);
     }
     if (this.cupBackMat) {
       this.cupBackMat.uniforms.uWobble.value.copy(wobbleVec);
@@ -1098,6 +1116,101 @@ export class DrinkStage {
     this._applyCustomStudyNow(study, { instantTable: true, withPop: true });
   }
 
+  _resetCameraMotionBlur() {
+    this._camVelInit = false;
+    this._motionVel.set(0, 0);
+    this._motionZoomVel = 0;
+    this._motionSpeed = 0;
+    this.postFX?.resetMotionHistory();
+  }
+
+  _updateCameraMotionBlur(dt, elapsed) {
+    this._camRel.copy(this.camera.position).sub(this.controls.target);
+    const dist = Math.max(this._camRel.length(), 0.001);
+    this._camRel.divideScalar(dist);
+
+    if (this._camVelInit) {
+      const safeDt = THREE.MathUtils.clamp(dt, 1 / 144, 1 / 20);
+      const dtNorm = 0.016 / safeDt;
+      this.camera.updateMatrixWorld();
+      const te = this.camera.matrixWorld.elements;
+      this._camRight.set(te[0], te[1], te[2]).normalize();
+      this._camUp.set(te[4], te[5], te[6]).normalize();
+      this._camDelta.copy(this._camRel).sub(this._prevCamDir);
+
+      const targetVx = -this._camDelta.dot(this._camRight) * 0.24 * dtNorm;
+      const targetVy = -this._camDelta.dot(this._camUp) * 0.24 * dtNorm;
+      const targetZoom = ((dist - this._prevCamDist) / Math.max(dist, 0.5)) * 0.16 * dtNorm;
+
+      const targetMag = Math.hypot(targetVx, targetVy);
+      const curMag = this._motionVel.length();
+      const velRate = 1 - Math.exp(-(targetMag > curMag ? 22 : 8.5) * safeDt);
+      this._motionVel.x = THREE.MathUtils.lerp(this._motionVel.x, targetVx, velRate);
+      this._motionVel.y = THREE.MathUtils.lerp(this._motionVel.y, targetVy, velRate);
+
+      const zoomRate = 1 - Math.exp(-(Math.abs(targetZoom) > Math.abs(this._motionZoomVel) ? 22 : 8.5) * safeDt);
+      this._motionZoomVel = THREE.MathUtils.lerp(this._motionZoomVel, targetZoom, zoomRate);
+
+      if (this._motionVel.lengthSq() > 0.013 * 0.013) {
+        this._motionVel.setLength(0.013);
+      }
+      this._motionZoomVel = THREE.MathUtils.clamp(this._motionZoomVel, -0.010, 0.010);
+
+      if (this._motionVel.length() < 0.00035 && Math.abs(this._motionZoomVel) < 0.00035) {
+        this._motionVel.set(0, 0);
+        this._motionZoomVel = 0;
+      }
+      this._motionSpeed = THREE.MathUtils.clamp(
+        this._motionVel.length() / 0.0095 + Math.abs(this._motionZoomVel) * 3.5,
+        0,
+        1
+      );
+    }
+
+    this._prevCamDir.copy(this._camRel);
+    this._prevCamDist = dist;
+    this._camVelInit = true;
+
+    const az = Math.atan2(this._camRel.x, this._camRel.z);
+    const pol = Math.acos(THREE.MathUtils.clamp(this._camRel.y, -1, 1));
+    const lightPhase =
+      elapsed * 0.52 +
+      az * 14.0 +
+      pol * 12.0 +
+      (this.wobble.cupPos.x + this.wobble.cupPos.y) * 5.0 +
+      this.wobble.wobble.length() * 6.0;
+
+    const cupMotion = THREE.MathUtils.clamp(
+      this.wobble.cupVel.length() * 0.42 +
+        this.wobble.wobbleVel.length() * 0.30 +
+        (this._cupSwap?.active ? 0.72 : 0.0),
+      0,
+      1
+    );
+    const totalMotion = Math.max(this._motionSpeed, cupMotion);
+
+    this.postFX.setMotionBlur(
+      this._motionVel.x,
+      this._motionVel.y,
+      this._motionZoomVel,
+      totalMotion,
+      elapsed,
+      lightPhase
+    );
+    if (this.cupFrontMat?.uniforms?.uLightPhase) {
+      this.cupFrontMat.uniforms.uLightPhase.value = lightPhase;
+    }
+    if (this.lidRimMat?.uniforms?.uLightPhase) {
+      this.lidRimMat.uniforms.uLightPhase.value = lightPhase;
+    }
+    if (this._outFrontMat?.uniforms?.uLightPhase) {
+      this._outFrontMat.uniforms.uLightPhase.value = lightPhase;
+    }
+    if (this._outLidMat?.uniforms?.uLightPhase) {
+      this._outLidMat.uniforms.uLightPhase.value = lightPhase;
+    }
+  }
+
   _syncCameraFovToFrame() {
     const frameFracH = this.postFX.frameBounds.size / Math.max(1, this.height);
     const targetHalfTan = Math.tan(THREE.MathUtils.degToRad(34 * 0.5)) * (0.82 / Math.max(0.35, frameFracH));
@@ -1133,6 +1246,7 @@ export class DrinkStage {
     this.postFX.resize(nextW, nextH, cssW, cssH);
     this._syncCameraFovToFrame();
     this._syncResolutionUniforms(nextW, nextH);
+    this._resetCameraMotionBlur();
   }
 
   getPaintBoundsCSS() {
@@ -1169,6 +1283,7 @@ export class DrinkStage {
 
       this.controls.update();
       this.wobble.update(dt, { skipSlide: Boolean(this._cupSwap?.active) });
+      this._updateCameraMotionBlur(dt, elapsed);
 
       const motionSpeed = this.wobble.cupVel.length() + this.wobble.wobbleVel.length() * 0.42;
       if (this.wobble.isDraggingCup || motionSpeed > 0.72) {
