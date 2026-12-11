@@ -10,7 +10,8 @@ An interactive real-time 3D pastel gouache and cold-press watercolor drink-mixin
 
 ## Highlights
 
-- **Real-Time Painterly Render Pipeline**: 5-pass structure-tensor Edge Tangent Flow (ETF) & bidirectional Line Integral Convolution (LIC) brushstroke shader over procedural cold-press watercolor paper with deckled borders, chromatic cup refraction, and a seamless pastel horizon dome.
+- **Real-Time Painterly Render Pipeline**: Multi-pass WebGL2 / GLSL ES 3.00 renderer featuring dual-scale RGB structure-tensor Halo Edge Tangent Flow (ETF), Voronoi cell-snapped gouache brush dabs, similarity-gated painterly smear, perpendicular edge-crossing circular stipple color-swap, 9-level organic pastel dither, motion-only orbit afterimage trails, and deckled watercolor borders.
+- **Crystal Glass Transmission, Droplets & Sparkle Halo**: World-space biplanar Interleaved Gradient Noise (`biplanarIGN`) glass refraction with thin-film rim iridescence, meandering chilled condensation droplet trails, tight-meniscus Snell liquid refraction, and soft twinkling halo sparkles around the cup.
 - **10 Signature Drinks × 10 Unique Glass Silhouettes**: Layered drinks across 10 procedurally revolved cups with varied wall and base thicknesses — from lightweight dessert cups (`bulky`, `deli`) and delicate thin crystal (`coupe`, `chalice`, `tulip`) to medium blown/faceted glass (`bubble`, `goblet`) and heavy thick glassware (`square`, `ribbed`, `jar`).
 - **Fluid Blending & 3-Tier Buoyancy Physics**:
   - **8 Pourable Liquid Bases**: Creamy milks, teas, caramel latte, and sparkling low-ABV cocktails with density-sorted stratification, passive watercolor diffusion, and hue-preserving shake/stir fusion.
